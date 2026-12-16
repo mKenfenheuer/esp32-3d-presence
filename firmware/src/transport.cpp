@@ -293,6 +293,7 @@ void Link::send_heartbeat() {
   const Settings s = settings::snapshot();
   msg.config_hash = s.config_hash;
   msg.tracked_devices = static_cast<uint32_t>(table_.active(now_ms(), s.forget_ms));
+  copy_str(msg.ota_status, sizeof(msg.ota_status), ota::status());
   uint8_t buf[bleloc_v1_Heartbeat_size];
   pb_ostream_t st = pb_ostream_from_buffer(buf, sizeof(buf));
   if (pb_encode(&st, bleloc_v1_Heartbeat_fields, &msg)) send_frame(FrameType::Heartbeat, buf, st.bytes_written);

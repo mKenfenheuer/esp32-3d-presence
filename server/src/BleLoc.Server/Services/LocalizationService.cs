@@ -7,7 +7,8 @@ namespace BleLoc.Server.Services;
 
 /// <summary>Device seen nearby but not registered (for the enrollment UI).</summary>
 public sealed record NearbyDto(string Id, string? Name, double MaxRssi, string? StrongestNode, DateTime LastSeen, int? TxPower, int Count,
-    string? Address = null, bool AddressRandom = false, bool Connectable = false, uint CompanyId = 0);
+    string? Address = null, bool AddressRandom = false, bool Connectable = false, uint CompanyId = 0,
+    IReadOnlyDictionary<string, double>? RssiByNode = null);
 
 /// <summary>
 /// Runs the LocalizationCore on one thread: reads measurement batches, publishes
@@ -85,7 +86,8 @@ public sealed class LocalizationService(
                         .Select(n => new NearbyDto(n.Id, n.Name, Math.Round(n.MaxRssi),
                             n.RssiByNode.Count == 0 ? null : n.RssiByNode.MaxBy(kv => kv.Value).Key,
                             clock.ToUtc(n.LastSeen), n.TxPower, n.Count,
-                            n.Address is null ? null : Convert.ToHexStringLower(n.Address), n.AddressRandom, n.Connectable, n.CompanyId))
+                            n.Address is null ? null : Convert.ToHexStringLower(n.Address), n.AddressRandom, n.Connectable, n.CompanyId,
+                            new Dictionary<string, double>(n.RssiByNode)))
                         .ToList();
                     UpdateDiagnostics(core, now);
                 }

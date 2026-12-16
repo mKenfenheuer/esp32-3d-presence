@@ -51,6 +51,7 @@ message Heartbeat {
   uint32 frames_sent = 7;            // since boot
   uint32 config_hash = 8;
   uint32 tracked_devices = 9;        // fingerprints currently in the table
+  string ota_status = 10;            // firmware update: progress or the last error, empty if none (0.3.2)
 }
 
 // Frame type 0x03, on boot, on reconnect and on request (Command.REQUEST_HELLO).

@@ -66,7 +66,11 @@ const STRINGS = {
     person_placeholder: "e.g. Max",
     setup_add: "Add",
     setup_pair: "Pair",
-    setup_phone: "Pair in Bluetooth settings",
+    setup_phone: "Device pairs itself",
+    setup_node: "Node sends pairing request",
+    ota_running: "Update {pct} %",
+    ota_failed: "Last update failed: {reason}",
+    hint_private: "The device changes its address, so BLE-Loc needs its key (IRK). Phones usually pair themselves: open Settings → Bluetooth on the phone and tap “BLE-Loc”. Watches such as a Pebble cannot start a pairing: choose “Node sends pairing request” and confirm the request on the watch.",
     cancel: "Cancel",
     hint_add: "The device sends a fixed identifier. BLE-Loc tracks it right away.",
     hint_pair: "The device changes its address. {node} connects to it and fetches its key (IRK). Confirm the pairing request on the device afterwards.",
@@ -201,7 +205,11 @@ const STRINGS = {
     person_placeholder: "z. B. Max",
     setup_add: "Hinzufügen",
     setup_pair: "Koppeln",
-    setup_phone: "In den Bluetooth-Einstellungen koppeln",
+    setup_phone: "Gerät koppelt selbst",
+    setup_node: "Knoten sendet Kopplungsanfrage",
+    ota_running: "Update {pct} %",
+    ota_failed: "Letztes Update fehlgeschlagen: {reason}",
+    hint_private: "Das Gerät wechselt seine Adresse, daher braucht BLE-Loc seinen Schlüssel (IRK). Handys koppeln meist selbst: Einstellungen → Bluetooth öffnen und „BLE-Loc“ antippen. Uhren wie die Pebble können keine Kopplung starten: wähle „Knoten sendet Kopplungsanfrage“ und bestätige die Anfrage auf der Uhr.",
     cancel: "Abbrechen",
     hint_add: "Das Gerät sendet eine feste Kennung. BLE-Loc verfolgt es sofort.",
     hint_pair: "Das Gerät wechselt seine Adresse. {node} verbindet sich damit und holt den Schlüssel (IRK). Bestätige danach die Kopplungsanfrage auf dem Gerät.",
@@ -1247,6 +1255,7 @@ class BleLocPanel extends HTMLElement {
       this._chip(n.online ? t("online") : t("offline"), n.online ? "var(--bl-good-color)" : "var(--bl-poor-color)"),
       n.firmware ? this._chip(`${t("f_firmware")} ${n.firmware}`) : "",
       n.update_available ? this._chip(`↑ ${n.firmware_latest}`, "var(--bl-fair-color)") : "",
+      n.ota_status?.startsWith("downloading") ? this._chip(t("ota_running", { pct: n.ota_status.match(/\d+/)?.[0] ?? "…" }), "var(--primary-color)") : "",
       !n.floor_id ? this._chip(t("unplaced")) : "",
     ].filter(Boolean);
     const tabs = admin ? ["overview", "position"] : ["overview"];
@@ -1284,6 +1293,7 @@ class BleLocPanel extends HTMLElement {
           ${n.floor_id ? `<button class="action" data-a="show-on-map">${icon(I.mdiCrosshairsGps)}${esc(t("show_on_map"))}</button>` : ""}
           ${admin && !n.floor_id && this._floors().length ? `<button class="action" data-a="place">${icon(I.mdiMapMarker)}${esc(t("place"))}</button>` : ""}
         </div>
+        ${n.ota_status && !n.ota_status.startsWith("downloading") ? `<div class="message error">${t("ota_failed", { reason: n.ota_status })}</div>` : ""}
         ${this._status()}
         ${this._table(t("general"), [
           [t("f_status"), n.online ? t("online") : t("offline")],
@@ -1493,8 +1503,13 @@ class BleLocPanel extends HTMLElement {
         </div>`;
     }
     const f = this._form;
-    const hint = c.method === "add" ? t("hint_add") : c.method === "pair" ? t("hint_pair", { node }) : t("hint_phone");
-    const go = c.method === "add" ? t("setup_add") : t("setup_pair");
+    const both = c.kind === "private" && c.can_node_pair && c.can_phone_pair;
+    const hint = c.method === "add" ? t("hint_add") : both ? t("hint_private") : c.method === "pair" ? t("hint_pair", { node }) : t("hint_phone");
+    const go = c.method === "add" ? t("setup_add") : !both ? t("setup_pair") : c.method === "pair" ? t("setup_node") : t("setup_phone");
+    const goIcon = c.method === "add" ? I.mdiCheck : c.method === "phone" ? I.mdiBluetoothSettings : I.mdiBluetoothConnect;
+    const other = !both ? "" : c.method === "pair"
+      ? `<button class="action" type="button" data-a="setup-phone" ${this._busy ? "disabled" : ""}>${icon(I.mdiBluetoothSettings)}${esc(t("setup_phone"))}</button>`
+      : `<button class="action" type="button" data-a="setup-node" ${this._busy ? "disabled" : ""}>${icon(I.mdiBluetoothConnect)}${esc(t("setup_node"))}</button>`;
     return `${header}${nav}
       <div class="body">
         <form class="form" data-submit="setup-start">
@@ -1506,8 +1521,8 @@ class BleLocPanel extends HTMLElement {
           <label>${esc(t("f_person"))}<input name="person" autocomplete="off" placeholder="${esc(t("person_placeholder"))}" value="${esc(f.person ?? "")}"></label>
           <p class="hint" style="margin:0">${hint}</p>
           <div class="actions">
-            <button class="action primary" type="submit" ${this._busy ? "disabled" : ""}>${icon(c.method === "add" ? I.mdiCheck : I.mdiBluetoothConnect)}${esc(go)}</button>
-            ${c.can_phone_pair && c.method === "pair" ? `<button class="action" type="button" data-a="setup-phone" ${this._busy ? "disabled" : ""}>${icon(I.mdiBluetoothSettings)}${esc(t("setup_phone"))}</button>` : ""}
+            <button class="action primary" type="submit" ${this._busy ? "disabled" : ""}>${icon(goIcon)}${esc(go)}</button>
+            ${other}
             <button class="action" type="button" data-a="setup-back">${icon(I.mdiChevronLeft)}${esc(t("setup_back"))}</button>
           </div>
         </form>
@@ -1822,6 +1837,9 @@ class BleLocPanel extends HTMLElement {
         break;
       case "setup-phone":
         await this._setupStartFrom(el.closest("form"), "phone");
+        break;
+      case "setup-node":
+        await this._setupStartFrom(el.closest("form"), "pair");
         break;
       case "setup-cancel": {
         const s = this._setup;

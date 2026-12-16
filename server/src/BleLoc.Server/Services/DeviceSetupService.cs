@@ -24,7 +24,7 @@ public static class SetupMethods
 /// <summary>A device the nodes receive right now and that is not tracked yet.</summary>
 public sealed record SetupCandidate(
     string Id, string Label, string? Name, string? Vendor, string Kind, string Method, bool CanPhonePair,
-    double Rssi, string? NodeId, string? NodeName, DateTime LastSeen);
+    double Rssi, string? NodeId, string? NodeName, DateTime LastSeen, bool CanNodePair = false);
 
 /// <summary>What the user entered for the new device. Kind is "person" or "item".</summary>
 public sealed record SetupRequest(string CandidateId, string? Name, string? Kind, string? Person, string? Icon, string? Method = null, string? NodeId = null);
@@ -111,12 +111,28 @@ public sealed class DeviceSetupService(
         var names = NodeNames();
         var cutoff = DateTime.UtcNow - CandidateAge;
         return localization.Nearby
-            .Where(n => n.LastSeen >= cutoff && !n.Id.StartsWith(DeviceIds.Irk, StringComparison.Ordinal))
+            .Where(n => n.LastSeen >= cutoff && !n.Id.StartsWith(DeviceIds.Irk, StringComparison.Ordinal) && !IsNodeRadio(n.Id))
             .Select(n => ToCandidate(n, names))
             .OrderByDescending(c => c.Name is not null)
             .ThenByDescending(c => c.Rssi)
             .Take(80)
             .ToList();
+    }
+
+    /// <summary>
+    /// A BLE-Loc node's own advertisement (identify beacon, enrollment): the ESP32 derives its Bluetooth
+    /// address from the base MAC (the node id) plus 2, other chips use up to plus 3.
+    /// </summary>
+    private bool IsNodeRadio(string id)
+    {
+        if (!id.StartsWith(DeviceIds.Mac, StringComparison.Ordinal)) return false;
+        if (!ulong.TryParse(id.AsSpan(DeviceIds.Mac.Length), System.Globalization.NumberStyles.HexNumber, null, out var address)) return false;
+        foreach (var node in runtime.Nodes.Keys)
+        {
+            if (!ulong.TryParse(node, System.Globalization.NumberStyles.HexNumber, null, out var baseMac)) continue;
+            if (address >= baseMac && address - baseMac <= 3) return true;
+        }
+        return false;
     }
 
     private static SetupCandidate ToCandidate(NearbyDto n, IReadOnlyDictionary<string, string?> names)
@@ -129,7 +145,11 @@ public sealed class DeviceSetupService(
             _ => "fixed",
         };
         var vendor = Vendors.Name(n.CompanyId);
-        var method = kind != "private" ? SetupMethods.Add : n.Connectable ? SetupMethods.Pair : SetupMethods.Phone;
+        // Devices that cannot start a pairing themselves (a Pebble, many watches) need the node to
+        // connect; phones pair best from their Bluetooth settings. Both stay available for private
+        // addresses; Connectable (firmware 0.3.1) only picks the more likely one.
+        var canNodePair = kind == "private" && PairAddress(n) is not null;
+        var method = kind != "private" ? SetupMethods.Add : n.Connectable && canNodePair ? SetupMethods.Pair : SetupMethods.Phone;
         var label = n.Name ?? kind switch
         {
             "ibeacon" => "iBeacon",
@@ -138,7 +158,29 @@ public sealed class DeviceSetupService(
         };
         string? nodeName = null;
         if (n.StrongestNode is not null && names.TryGetValue(n.StrongestNode, out var nn)) nodeName = string.IsNullOrEmpty(nn) ? n.StrongestNode : nn;
-        return new SetupCandidate(n.Id, label, n.Name, vendor, kind, method, kind == "private", n.MaxRssi, n.StrongestNode, nodeName, n.LastSeen);
+        return new SetupCandidate(n.Id, label, n.Name, vendor, kind, method, kind == "private", n.MaxRssi, n.StrongestNode, nodeName, n.LastSeen, canNodePair);
+    }
+
+    /// <summary>Node firmware that can pair as central (Command PAIR).</summary>
+    public const string PairFirmware = "0.3.2";
+
+    /// <summary>Strongest online node that receives the device and can pair as central.</summary>
+    private string? PairingNode(NearbyDto n) => (n.RssiByNode ?? new Dictionary<string, double>())
+        .OrderByDescending(kv => kv.Value)
+        .Select(kv => kv.Key)
+        .FirstOrDefault(id => runtime.Nodes.TryGetValue(id, out var s) && s.Online && FirmwareVersion.Compare(s.Firmware, PairFirmware) >= 0);
+
+    /// <summary>Address to connect to: reported by the node, or taken from an rpa:/mac: id (older firmware).</summary>
+    private static (string Hex, bool Random)? PairAddress(NearbyDto n)
+    {
+        if (n.Address is { Length: 12 } hex) return (hex, n.AddressRandom || n.Id.StartsWith(DeviceIds.Rpa, StringComparison.Ordinal));
+        foreach (var prefix in new[] { DeviceIds.Rpa, DeviceIds.Mac })
+        {
+            if (!n.Id.StartsWith(prefix, StringComparison.Ordinal)) continue;
+            var rest = n.Id[prefix.Length..];
+            if (rest.Length == 12 && rest.All(Uri.IsHexDigit)) return (rest, prefix == DeviceIds.Rpa);
+        }
+        return null;
     }
 
     /// <summary>Starts the setup of a candidate. Fixed addresses finish at once.</summary>
@@ -151,7 +193,7 @@ public sealed class DeviceSetupService(
         var method = request.Method switch
         {
             SetupMethods.Phone when candidate.CanPhonePair => SetupMethods.Phone,
-            SetupMethods.Pair when candidate.Kind == "private" && nearby.Address is not null => SetupMethods.Pair,
+            SetupMethods.Pair when candidate.CanNodePair => SetupMethods.Pair,
             _ => candidate.Method,
         };
         var name = string.IsNullOrWhiteSpace(request.Name) ? candidate.Label : request.Name.Trim();
@@ -167,20 +209,25 @@ public sealed class DeviceSetupService(
             return Status(setup);
         }
 
-        var nodeId = request.NodeId ?? candidate.NodeId ?? throw new SetupException("Kein Knoten empfängt das Gerät.");
+        var nodeId = request.NodeId
+            ?? (method == SetupMethods.Pair ? PairingNode(nearby) : null)
+            ?? candidate.NodeId
+            ?? throw new SetupException("Kein Knoten empfängt das Gerät.");
         var node = runtime.Get(nodeId);
         if (!node.Online) throw new SetupException("Der Knoten ist offline.");
         setup.NodeId = nodeId;
         setup.NodeName = names.TryGetValue(nodeId, out var nodeName) && !string.IsNullOrEmpty(nodeName) ? nodeName : nodeId;
-        // Bonding happens a moment later; take only results from after this point.
-        setup.Since = DateTime.UtcNow.AddSeconds(-1);
+        // Bonding happens later; take only results from after this point. Both times come from this
+        // server's clock, so no margin: a margin would hand a pairing the key of the one just before.
+        setup.Since = DateTime.UtcNow;
 
+        var address = PairAddress(nearby);
         var command = method == SetupMethods.Pair
             ? new Command
             {
                 Action = Command.Types.Action.Pair,
-                PairAddress = ByteString.CopyFrom(Convert.FromHexString(nearby.Address!)),
-                PairAddressType = nearby.AddressRandom ? 1u : 0u,
+                PairAddress = ByteString.CopyFrom(Convert.FromHexString(address!.Value.Hex)),
+                PairAddressType = address.Value.Random ? 1u : 0u,
                 EnrollTimeoutS = (uint)PairTimeout.TotalSeconds,
             }
             : new Command
@@ -196,7 +243,9 @@ public sealed class DeviceSetupService(
             case Ack.Types.Result.Ok:
                 break;
             case Ack.Types.Result.Unsupported:
-                throw new SetupException($"Der Knoten {setup.NodeName} kann noch nicht selbst koppeln. Aktualisiere seine Firmware unter Knoten oder koppel über die Bluetooth-Einstellungen des Geräts.");
+                throw new SetupException(method == SetupMethods.Pair
+                    ? $"Der Knoten {setup.NodeName} kann noch nicht selbst koppeln, dafür braucht er Firmware 0.3.2 oder neuer. Aktualisiere ihn unter Knoten."
+                    : $"Der Knoten {setup.NodeName} unterstützt das Einlernen nicht.");
             case Ack.Types.Result.Busy:
                 throw new SetupException($"Der Knoten {setup.NodeName} ist gerade beschäftigt. Bitte gleich noch einmal versuchen.");
             default:

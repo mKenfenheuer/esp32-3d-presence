@@ -11,6 +11,9 @@ enum class StartResult { Started, Busy, Invalid };
 
 StartResult start(const char* url, const uint8_t sha256[32]);
 bool running();
+// Progress of a running update or the reason the last one failed; empty if there is nothing to say.
+// After a rollback it names the version that did not start.
+const char* status();
 
 // Confirms a freshly updated image after the first successful server session.
 void mark_valid();

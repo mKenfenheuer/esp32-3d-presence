@@ -14,6 +14,8 @@ public sealed class NodeStatus(string id)
     public IPEndPoint? Endpoint { get; set; }
     public IPAddress? LocalAddress { get; set; }
     public string? Firmware { get; set; }
+    /// <summary>Progress or last error of a firmware update, from the heartbeat (firmware 0.3.2 and later).</summary>
+    public string? OtaStatus { get; set; }
     public string? Board { get; set; }
     public string? Chip { get; set; }
     public int? WifiRssi { get; set; }

@@ -7,7 +7,7 @@ namespace BleLoc.Server.Engine;
 /// </summary>
 public sealed class KalmanRssiFilter
 {
-    private const double ProcessNoisePerSecond = 6.0;   // dB² per second, allows walking speed
+    private const double ProcessNoisePerSecond = 20.0;  // dB² per second: follows a walking person within about a second
     private const double MinMeasurementVariance = 4.0;  // (2 dB)²
     private const double MaxMeasurementVariance = 100.0;// (10 dB)²
     private const double ResetAfterSeconds = 10;

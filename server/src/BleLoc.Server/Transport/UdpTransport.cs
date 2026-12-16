@@ -287,6 +287,8 @@ public sealed class UdpTransport(
         var hb = Heartbeat.Parser.ParseFrom(frame.Payload);
         status.LastHeartbeat = DateTime.UtcNow;
         status.Firmware = hb.Firmware;
+        if (status.OtaStatus != hb.OtaStatus && hb.OtaStatus.Length > 0) log.LogInformation("Node {Node} update: {Status}", status.Id, hb.OtaStatus);
+        status.OtaStatus = hb.OtaStatus;
         status.WifiRssi = hb.WifiRssi;
         status.FreeHeap = hb.FreeHeap;
         status.UptimeSeconds = hb.UptimeS;

@@ -21,7 +21,7 @@ public class DeviceSetupTests(ServerFixture server) : IClassFixture<ServerFixtur
     private static StringContent Body(string json) => new(json, Encoding.UTF8, "application/json");
 
     /// <summary>Feeds advertisements of one device as node b10c00000001 received them.</summary>
-    private void Advertise(string deviceId, byte[] address, bool random, bool connectable, uint company, string? name)
+    private void Advertise(string deviceId, byte[]? address, bool random, bool connectable, uint company, string? name)
     {
         var clock = server.App.Services.GetRequiredService<EngineClock>();
         var queue = server.App.Services.GetRequiredService<MeasurementQueue>();
@@ -114,6 +114,29 @@ public class DeviceSetupTests(ServerFixture server) : IClassFixture<ServerFixtur
     }
 
     [Fact]
+    public async Task Watch_that_cannot_start_a_pairing_is_paired_by_the_node()
+    {
+        // Older node firmware: no address bytes, no connectable flag. A Pebble cannot pair from its own
+        // settings, so the user picks "node sends pairing request"; the address comes from the id.
+        var node = server.Simulation.Host!.Nodes[NodeId];
+        await ServerFixture.WaitUntil(() => node.Connected, TimeSpan.FromSeconds(15), "node config");
+        node.EnrollmentResult = (Enumerable.Range(0x70, 16).Select(i => (byte)i).ToArray(), "Pebble");
+        Advertise("rpa:4c0011223344", null, random: true, connectable: false, company: 0, name: "Pebble Time 2");
+        var c = await Candidate("rpa:4c0011223344");
+        Assert.Equal("phone", c.GetProperty("method").GetString());
+        Assert.True(c.GetProperty("can_node_pair").GetBoolean());
+        Assert.True(c.GetProperty("can_phone_pair").GetBoolean());
+
+        var post = await server.Http.PostAsync("/api/v1/setup", Body("{\"candidate_id\":\"rpa:4c0011223344\",\"method\":\"pair\"}"));
+        var started = JsonDocument.Parse(await post.Content.ReadAsStringAsync()).RootElement;
+        Assert.Equal("pair", started.GetProperty("method").GetString());
+        var pair = node.Commands.Last(cmd => cmd.Action == Command.Types.Action.Pair);
+        Assert.Equal(new byte[] { 0x4c, 0x00, 0x11, 0x22, 0x33, 0x44 }, pair.PairAddress.ToByteArray());
+        Assert.Equal(1u, pair.PairAddressType);
+        Assert.Equal("done", (await WaitDone(started.GetProperty("id").GetString()!)).GetProperty("state").GetString());
+    }
+
+    [Fact]
     public async Task Fixed_address_is_added_at_once()
     {
         Advertise("mac:c0ffee000001", [0xc0, 0xff, 0xee, 0x00, 0x00, 0x01], random: false, connectable: false, company: 0x0499, name: null);
@@ -132,6 +155,17 @@ public class DeviceSetupTests(ServerFixture server) : IClassFixture<ServerFixtur
         // The same device a second time is refused.
         var again = await server.Http.PostAsync("/api/v1/setup", Body("{\"candidate_id\":\"mac:c0ffee000001\"}"));
         Assert.Equal(HttpStatusCode.Conflict, again.StatusCode);
+    }
+
+    [Fact]
+    public async Task Nodes_own_advertisements_are_no_candidates()
+    {
+        // b10c00000001 + 2: the Bluetooth address the ESP32 derives from the node's base MAC.
+        Advertise("mac:b10c00000003", [0xb1, 0x0c, 0x00, 0x00, 0x00, 0x03], random: false, connectable: true, company: 0, name: "BLE-Loc");
+        Advertise("mac:c0ffee000099", [0xc0, 0xff, 0xee, 0x00, 0x00, 0x99], random: false, connectable: false, company: 0, name: "Probe");
+        await Candidate("mac:c0ffee000099");
+        var list = await server.Http.GetStringAsync("/api/v1/setup/candidates");
+        Assert.DoesNotContain("mac:b10c00000003", list);
     }
 
     [Fact]

@@ -10,6 +10,7 @@ interface Candidate {
   kind: "private" | "fixed" | "ibeacon" | "findmy";
   method: "add" | "pair" | "phone";
   canPhonePair: boolean;
+  canNodePair: boolean;
   rssi: number;
   nodeId: string | null;
   nodeName: string | null;
@@ -78,6 +79,7 @@ export async function initDeviceSetup(root: HTMLElement): Promise<void> {
   let polling = false;
   let pollTimer = 0;
   let setupId: string | null = null;
+  let otherMethod: "pair" | "phone" | null = null;
 
   const showStatus = (cls: string, text: string) => {
     status.className = cls;
@@ -158,8 +160,14 @@ export async function initDeviceSetup(root: HTMLElement): Promise<void> {
     nameInput.placeholder = c.label;
     kindSelect.value = c.kind === "private" ? "person" : "item";
     goBtn.disabled = false;
-    phoneBtn.classList.toggle("hidden", !(c.canPhonePair && c.method === "pair"));
-    if (c.method === "add") {
+    const both = c.kind === "private" && c.canNodePair && c.canPhonePair;
+    otherMethod = both ? (c.method === "pair" ? "phone" : "pair") : null;
+    phoneBtn.classList.toggle("hidden", !otherMethod);
+    phoneBtn.textContent = otherMethod === "pair" ? "Knoten sendet Kopplungsanfrage" : "Gerät koppelt selbst";
+    if (both) {
+      goBtn.textContent = c.method === "pair" ? "Knoten sendet Kopplungsanfrage" : "Gerät koppelt selbst";
+      hint.textContent = "Das Gerät wechselt seine Adresse, daher braucht BLE-Loc seinen Schlüssel (IRK). Handys koppeln meist selbst: Einstellungen → Bluetooth öffnen und „BLE-Loc“ antippen. Uhren wie die Pebble können keine Kopplung starten: wähle „Knoten sendet Kopplungsanfrage“ und bestätige die Anfrage auf der Uhr.";
+    } else if (c.method === "add") {
       goBtn.textContent = "Hinzufügen";
       hint.textContent = "Das Gerät sendet eine feste Kennung. BLE-Loc kann es direkt verfolgen.";
     } else if (c.method === "pair") {
@@ -172,7 +180,7 @@ export async function initDeviceSetup(root: HTMLElement): Promise<void> {
     nameInput.focus();
   };
 
-  const run = async (method?: "phone") => {
+  const run = async (method?: "phone" | "pair") => {
     if (!selected) return;
     goBtn.disabled = true;
     phoneBtn.disabled = true;
@@ -219,7 +227,7 @@ export async function initDeviceSetup(root: HTMLElement): Promise<void> {
     if (!polling) void startScan();
   });
   goBtn.addEventListener("click", () => void run());
-  phoneBtn.addEventListener("click", () => void run("phone"));
+  phoneBtn.addEventListener("click", () => void run(otherMethod ?? "phone"));
   window.addEventListener("pagehide", () => {
     if (!polling) return;
     const csrf = document.querySelector<HTMLMetaElement>('meta[name="csrf-token"]')?.content ?? "";

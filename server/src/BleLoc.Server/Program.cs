@@ -145,10 +145,16 @@ public partial class Program
 
         app.MapBleLocApi();
         app.MapHub<LiveHub>("/hubs/live");
-        app.MapGet("/firmware/{file}", (string file, FirmwareService fw) =>
-            fw.PathFor(file) is { } path ? Results.File(path, "application/octet-stream") : Results.NotFound()).AllowAnonymous();
-        app.MapGet("/firmware/bundled/{file}", (string file, FirmwareService fw) =>
-            fw.BundledPathFor(file) is { } path ? Results.File(path, "application/octet-stream") : Results.NotFound()).AllowAnonymous();
+        // Nodes download updates here; the log line shows whether a node got as far as the download.
+        static IResult Firmware(string file, string? path, HttpContext http, ILogger<FirmwareService> log)
+        {
+            log.LogInformation("Firmware {File} requested by {Remote}: {Result}", file, http.Connection.RemoteIpAddress, path is null ? "not found" : "sent");
+            return path is null ? Results.NotFound() : Results.File(path, "application/octet-stream");
+        }
+        app.MapGet("/firmware/{file}", (string file, FirmwareService fw, HttpContext http, ILogger<FirmwareService> log) =>
+            Firmware(file, fw.PathFor(file), http, log)).AllowAnonymous();
+        app.MapGet("/firmware/bundled/{file}", (string file, FirmwareService fw, HttpContext http, ILogger<FirmwareService> log) =>
+            Firmware(file, fw.BundledPathFor(file), http, log)).AllowAnonymous();
         app.MapGet("/healthz", () => Results.Ok("ok")).AllowAnonymous();
         app.MapControllerRoute("default", "{controller=Home}/{action=Index}/{id?}");
         return app;

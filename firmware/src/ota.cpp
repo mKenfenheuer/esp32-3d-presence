@@ -2,6 +2,8 @@
 #include "ota.h"
 
 #include <atomic>
+#include <cstdarg>
+#include <cstdio>
 #include <cstring>
 
 #include "bleloc_crypto.h"
@@ -25,6 +27,19 @@ namespace {
 
 std::atomic<bool> s_running{false};
 char s_url[201];
+char s_status[64];
+portMUX_TYPE s_status_lock = portMUX_INITIALIZER_UNLOCKED;
+
+void set_status(const char* fmt, ...) {
+  char tmp[sizeof(s_status)];
+  va_list args;
+  va_start(args, fmt);
+  vsnprintf(tmp, sizeof(tmp), fmt, args);
+  va_end(args);
+  portENTER_CRITICAL(&s_status_lock);
+  std::memcpy(s_status, tmp, sizeof(s_status));
+  portEXIT_CRITICAL(&s_status_lock);
+}
 uint8_t s_expected[32];
 
 bool image_hash(const esp_partition_t* part, size_t len, uint8_t out[32]) {
@@ -57,10 +72,21 @@ void ota_task(void*) {
   cfg.http_config = &http;
 
   esp_https_ota_handle_t handle = nullptr;
+  set_status("downloading");
   esp_err_t err = esp_https_ota_begin(&cfg, &handle);
   if (err == ESP_OK) {
+    const int total = esp_https_ota_get_image_size(handle);
+    int last_pct = -1;
     while ((err = esp_https_ota_perform(handle)) == ESP_ERR_HTTPS_OTA_IN_PROGRESS) {
+      const int read = esp_https_ota_get_image_len_read(handle);
+      const int pct = total > 0 ? read * 100 / total : -1;
+      if (pct != last_pct && pct >= 0) {
+        last_pct = pct;
+        set_status("downloading %d%%", pct);
+      }
     }
+  } else {
+    set_status("connect failed: %s", esp_err_to_name(err));
   }
   if (err == ESP_OK && esp_https_ota_is_complete_data_received(handle)) {
     const int len = esp_https_ota_get_image_len_read(handle);
@@ -76,13 +102,20 @@ void ota_task(void*) {
         esp_restart();
       }
       ESP_LOGE(TAG, "image rejected: %s", esp_err_to_name(err));
+      set_status("image rejected: %s", esp_err_to_name(err));
     } else {
       char hex[65];
       bleloc::to_hex(digest, 32, hex);
       ESP_LOGE(TAG, "SHA-256 mismatch (got %s), update discarded", hex);
+      set_status("sha256 mismatch after %d bytes", len);
     }
   } else {
     ESP_LOGE(TAG, "download failed: %s", esp_err_to_name(err));
+    if (handle) {
+      set_status("download failed after %d bytes: %s", esp_https_ota_get_image_len_read(handle), esp_err_to_name(err));
+    } else if (std::strncmp(s_status, "connect", 7) != 0) {
+      set_status("download failed: %s", esp_err_to_name(err));
+    }
   }
   if (handle) esp_https_ota_abort(handle);
   s_running = false;
@@ -106,6 +139,24 @@ StartResult start(const char* url, const uint8_t sha256[32]) {
 }
 
 bool running() { return s_running; }
+
+const char* status() {
+  static char copy[sizeof(s_status)];
+  static bool checked_rollback = false;
+  if (!checked_rollback) {
+    checked_rollback = true;
+    // A previous update that did not start leaves its partition marked invalid.
+    const esp_partition_t* bad = esp_ota_get_last_invalid_partition();
+    esp_app_desc_t desc;
+    if (s_status[0] == 0 && bad && esp_ota_get_partition_description(bad, &desc) == ESP_OK) {
+      set_status("rolled back from %s", desc.version);
+    }
+  }
+  portENTER_CRITICAL(&s_status_lock);
+  std::memcpy(copy, s_status, sizeof(copy));
+  portEXIT_CRITICAL(&s_status_lock);
+  return copy;
+}
 
 bool pending_verify() {
   esp_ota_img_states_t state;

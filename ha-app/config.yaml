@@ -2,7 +2,7 @@
 # The Supervisor finds this file by scanning the repository; keep it the only
 # file named config.yaml/config.json in the repository.
 name: BLE-Loc
-version: "0.3.1"
+version: "0.3.2"
 slug: bleloc
 description: BLE room and position tracking with ESP32 nodes
 url: https://github.com/mKenfenheuer/esp32-3d-presence

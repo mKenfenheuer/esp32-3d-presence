@@ -1,7 +1,12 @@
 # Changelog
 
-## Unreleased
+## 0.3.2
 
+- Watches that cannot start a pairing themselves, such as a Pebble: *Gerät hinzufügen* now offers both ways for every device with a changing address, *Knoten sendet Kopplungsanfrage* (the node connects and the watch shows the request) and *Gerät koppelt selbst* (Bluetooth settings of the phone). Node pairing also works for devices seen by older node firmware. The pairing node needs firmware 0.3.2: the 0.3.1 build lacked the Bluetooth central role and failed with "konnte das Koppeln nicht starten". Update the nodes on the *Knoten* page; the server picks the strongest node that runs 0.3.2.
+- The nodes' own Bluetooth advertisements ("BLE-Loc") no longer appear in the device search.
+- A pairing no longer picks up the key of a pairing that finished just before.
+- Positions follow a walking person faster: the RSSI filter reacts within about a second instead of about five, and the position updates twice a second. In the simulated demo house the 90th percentile error drops from 1.48 m to 1.28 m and the room is right in 89.6 % instead of 86.7 % of the cases.
+- Firmware updates report their progress and the reason when they fail; the node details in Home Assistant show it (node firmware 0.3.2). The server logs every firmware download.
 - The app's own sidebar entry is called *BLE-Loc Server* with its own icon, so it no longer looks like a second copy of the BLE-Loc page. Switch it off under *Show in sidebar* if you do not need it.
 
 ## 0.3.1

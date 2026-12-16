@@ -188,7 +188,7 @@ public sealed class LocalizationCore
                 tracker.Room.Reset();
                 results.Add(ToEstimate(tracker, roomChanged: true, latency: null));
             }
-            else if (!away && now - tracker.LastStep > 1.0 && now - tracker.LastSeen < Site.Settings.MeasurementMaxAgeSeconds)
+            else if (!away && now - tracker.LastStep > 0.5 && now - tracker.LastSeen < Site.Settings.MeasurementMaxAgeSeconds)
             {
                 var estimate = Step(tracker, now);
                 if (estimate is not null) results.Add(estimate);
