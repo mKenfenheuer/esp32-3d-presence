@@ -31,7 +31,9 @@
                 <nav class="hidden w-full flex-col gap-1 lg:flex lg:w-auto lg:flex-row" data-nav>
                     @foreach (var (c, label) in nav)
                     {
-                        <a asp-controller="@c" asp-action="Index" class="tab @(c == controller ? "tab-active" : "")" data-testid="nav-@c.ToLowerInvariant()">@label</a>
+                        @* Behind ingress the root link needs its trailing slash: HA answers ".../<token>" without it with 404. *@
+                        var href = c == "Home" ? Url.Content("~/") : Url.Action("Index", c);
+                        <a href="@href" class="tab @(c == controller ? "tab-active" : "")" data-testid="nav-@c.ToLowerInvariant()">@label</a>
                     }
                 </nav>
                 <div class="flex w-full items-center gap-2 text-sm lg:ml-auto lg:w-auto">

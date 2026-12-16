@@ -63,6 +63,8 @@ public sealed class ServerFixture : IAsyncLifetime
                 ["BleLoc:DataDir"] = DataDir,
                 ["BleLoc:UdpPort"] = "0",
                 ["BleLoc:MdnsEnabled"] = "false",
+                // IngressTests play the Supervisor proxy from 127.0.0.1.
+                ["BleLoc:IngressProxy"] = "127.0.0.1",
                 ["BleLoc:SupervisorDiscovery"] = "false",
                 ["BleLoc:Simulation:Enabled"] = "true",
                 ["BleLoc:Simulation:Scenario"] = scenarioPath,

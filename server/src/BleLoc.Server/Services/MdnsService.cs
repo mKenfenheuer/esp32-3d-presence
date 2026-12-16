@@ -7,8 +7,11 @@ using Microsoft.Extensions.Options;
 
 namespace BleLoc.Server.Services;
 
-/// <summary>Announces _bleloc._udp (nodes) and _bleloc._tcp (Home Assistant) via mDNS.</summary>
-public sealed class MdnsService(IOptions<BleLocOptions> options, SettingsService settings, UdpTransport udp, IServer server, ILogger<MdnsService> log) : BackgroundService
+/// <summary>
+/// Announces _bleloc._udp (nodes) and _bleloc._tcp (Home Assistant) via mDNS and looks for
+/// unadopted nodes (_bleloc-node._tcp), which the web UI offers for adoption.
+/// </summary>
+public sealed class MdnsService(IOptions<BleLocOptions> options, SettingsService settings, UdpTransport udp, IServer server, NodeDiscovery discovery, ILogger<MdnsService> log) : BackgroundService
 {
     private ServiceDiscovery? _sd;
 
@@ -29,7 +32,19 @@ public sealed class MdnsService(IOptions<BleLocOptions> options, SettingsService
                 _sd.Advertise(p);
             }
             log.LogInformation("mDNS: announced {Instance} (_bleloc._udp:{Udp}, _bleloc._tcp:{Http})", instance, udp.BoundPort, HttpPort());
-            await Task.Delay(Timeout.Infinite, stoppingToken);
+
+            // Nodes announce themselves when they join the network; the query every
+            // 30 s also finds nodes that were there before the server started.
+            _sd.Mdns.AnswerReceived += (_, e) =>
+            {
+                try { discovery.Observe(e.Message, e.RemoteEndPoint); }
+                catch (Exception ex) { log.LogDebug(ex, "mDNS: unreadable answer"); }
+            };
+            while (!stoppingToken.IsCancellationRequested)
+            {
+                _sd.QueryServiceInstances(NodeDiscovery.ServiceType);
+                await Task.Delay(TimeSpan.FromSeconds(30), stoppingToken);
+            }
         }
         catch (OperationCanceledException) { }
         catch (Exception ex)

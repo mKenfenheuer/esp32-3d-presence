@@ -51,3 +51,14 @@
   .map-device-label { fill: rgb(241 245 249); }
   .map-wall { stroke: rgb(226 232 240); }
 }
+
+/* Node placement: list entries, drag ghost, selected node. */
+.node-chip { @apply flex w-full items-center gap-2 rounded-md px-2 py-1.5 text-left text-sm ring-1 ring-slate-200 hover:bg-slate-50 dark:ring-slate-700 dark:hover:bg-slate-700; cursor: grab; }
+.node-chip.selected { @apply bg-sky-50 ring-2 ring-sky-500 dark:bg-sky-950; }
+.node-grip { @apply -my-1.5 -ml-2 flex items-center self-stretch px-2 text-base leading-none text-slate-400; touch-action: none; }
+.node-dot { @apply size-2.5 shrink-0 rounded-full bg-emerald-500; }
+.node-dot.offline { @apply bg-rose-500; }
+.node-ghost { @apply pointer-events-none fixed z-50 rounded-md bg-slate-800 px-2 py-1 text-xs text-white opacity-80 shadow-lg; }
+.node-ghost.over-map { @apply bg-sky-600 opacity-100; }
+.map-node.selected { stroke: rgb(14 165 233); stroke-width: 0.08; }
+[data-module="node-placement"] [data-node] { cursor: grab; }

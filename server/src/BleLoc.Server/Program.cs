@@ -68,7 +68,10 @@ public partial class Program
 
         builder.Services.AddAuthentication(o =>
             {
+                // AddIdentity sets the cookie as DefaultAuthenticateScheme, which wins over
+                // DefaultScheme: without this line ingress requests never authenticate.
                 o.DefaultScheme = AuthSchemes.Smart;
+                o.DefaultAuthenticateScheme = AuthSchemes.Smart;
                 o.DefaultChallengeScheme = AuthSchemes.Smart;
             })
             .AddPolicyScheme(AuthSchemes.Smart, "Cookie, ingress or API key", o =>
@@ -101,6 +104,8 @@ public partial class Program
         builder.Services.AddSingleton<NodeConfigBuilder>();
         builder.Services.AddSingleton<EnrollmentService>();
         builder.Services.AddSingleton<LiveState>();
+        builder.Services.AddSingleton<NodeDiscovery>();
+        builder.Services.AddScoped<NodeAdoptionService>();
         builder.Services.AddSingleton<ApiKeyService>();
         builder.Services.AddSingleton<FirmwareService>();
         builder.Services.AddSingleton<CalibrationService>();

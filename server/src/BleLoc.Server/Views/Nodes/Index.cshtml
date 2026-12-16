@@ -3,11 +3,56 @@
     ViewData["Title"] = "Knoten";
     string Ago(DateTime? t) => t is null ? "nie" : (DateTime.UtcNow - t.Value).TotalSeconds < 90 ? $"vor {(int)(DateTime.UtcNow - t.Value).TotalSeconds} s" : t.Value.ToLocalTime().ToString("dd.MM. HH:mm");
 }
+<section class="card mb-4" data-testid="add-nodes">
+    <h2 class="h2 mb-1">Knoten hinzufügen</h2>
+    <p class="muted mb-3 text-sm">Einen neuen Knoten zuerst ins WLAN bringen: über den Hotspot <span class="font-mono">BLE-Loc-XXXXXX</span> des Knotens oder per Bluetooth in der Home-Assistant-App. Danach erscheint er hier und lässt sich mit einem Klick übernehmen. Der Server überträgt Schlüssel und Serveradresse selbst.</p>
+    @if (Model.Discovered.Count > 0)
+    {
+        <ul class="mb-3 divide-y divide-slate-100 dark:divide-slate-700" data-testid="discovered-nodes">
+            @foreach (var d in Model.Discovered)
+            {
+                <li class="flex flex-wrap items-center justify-between gap-2 py-2" data-testid="discovered-@d.Id">
+                    <div class="min-w-0">
+                        <div class="font-medium">@(string.IsNullOrEmpty(d.Name) ? "Neuer Knoten" : d.Name) <span class="muted font-mono text-xs">@d.Id</span></div>
+                        <div class="muted text-xs">@d.Board · Firmware @d.Firmware · @d.Address</div>
+                    </div>
+                    <form asp-action="Adopt" method="post" class="flex flex-wrap gap-2">
+                        <input type="hidden" name="host" value="@d.Address" />
+                        <input type="hidden" name="port" value="@d.Port" />
+                        <input class="input w-40" name="name" placeholder="Name, z. B. Flur" maxlength="32" value="@d.Name" />
+                        <button class="btn-primary btn-sm" type="submit" data-testid="adopt-@d.Id">Übernehmen</button>
+                    </form>
+                </li>
+            }
+        </ul>
+    }
+    else
+    {
+        <p class="mb-3 rounded-md bg-slate-50 p-3 text-sm dark:bg-slate-900" data-testid="no-discovered-nodes">Gerade wartet kein Knoten im Netzwerk. Die Liste aktualisiert sich beim Neuladen; ein Knoten meldet sich spätestens 30 Sekunden nach dem WLAN-Beitritt.</p>
+    }
+    <details class="text-sm">
+        <summary class="cursor-pointer select-none font-medium">Knoten erscheint nicht? Per IP-Adresse übernehmen</summary>
+        <p class="muted my-2">Die IP-Adresse zeigt der Hotspot des Knotens nach dem WLAN-Beitritt an, sonst die Geräteliste des Routers (Name <span class="font-mono">bleloc-…</span>).</p>
+        <form asp-action="Adopt" method="post" class="flex flex-wrap gap-2" data-testid="adopt-by-ip">
+            <input class="input w-44" name="host" placeholder="IP-Adresse, z. B. 192.168.1.50" required />
+            <input class="input w-36" name="name" placeholder="Name" maxlength="32" />
+            <button class="btn-secondary btn-sm" type="submit">Übernehmen</button>
+        </form>
+    </details>
+    <details class="mt-2 text-sm">
+        <summary class="cursor-pointer select-none font-medium">Erweitert: Knoten per ID anlegen und Schlüssel von Hand eintragen</summary>
+        <form asp-action="Add" method="post" class="mt-2 flex flex-wrap gap-2">
+            <input class="input w-40" name="id" placeholder="Knoten-ID (MAC)" required />
+            <input class="input w-36" name="name" placeholder="Name" />
+            <button class="btn-secondary btn-sm" type="submit">Anlegen</button>
+        </form>
+    </details>
+</section>
 @if (Model.Pending.Count > 0)
 {
     <section class="card mb-4" data-testid="pending-nodes">
-        <h2 class="h2 mb-2">Neue Knoten</h2>
-        <p class="muted mb-2">Diese Knoten senden, sind aber noch nicht freigegeben. Nach der Freigabe zeigt der Server den Schlüssel für die Webseite des Knotens.</p>
+        <h2 class="h2 mb-2">Knoten mit unbekanntem Schlüssel</h2>
+        <p class="muted mb-2">Diese Knoten senden mit einem Schlüssel, den der Server nicht kennt, etwa nach dem Zurücksetzen der Serverdaten. Einfacher: den Knoten zurücksetzen und oben übernehmen. Alternativ zeigt der Server nach der Freigabe einen neuen Schlüssel für die Webseite des Knotens.</p>
         <ul class="divide-y divide-slate-100 dark:divide-slate-700">
             @foreach (var p in Model.Pending)
             {
@@ -23,15 +68,41 @@
         </ul>
     </section>
 }
-<div class="grid gap-4 xl:grid-cols-[1fr_28rem]">
-    <section class="card overflow-x-auto">
+<section class="card mb-4" data-module="node-placement" data-testid="node-placement">
+    <div class="mb-3 flex flex-wrap items-baseline justify-between gap-2">
+        <h2 class="h2">Platzierung</h2>
+        <p class="muted text-sm">Knoten aus der Liste auf den Plan ziehen (auf dem Handy am Griff ⠿, oder Knoten antippen und dann auf den Plan tippen). Ein Klick auf einen Knoten zeigt Höhe, Identify und Entfernen. Pfeiltasten verschieben um 10 cm, mit Umschalt um 50 cm.</p>
+    </div>
+    <div class="alert-error mb-2 hidden" data-error></div>
+    <div class="grid gap-4 lg:grid-cols-[17rem_1fr]">
+        <aside class="order-2 flex flex-col gap-3 lg:order-1">
+            <div data-node-detail class="hidden rounded-md p-3 ring-1 ring-sky-300 dark:ring-sky-700" data-testid="node-detail">
+                <div class="flex items-center justify-between gap-2">
+                    <div class="font-medium" data-detail-name></div>
+                    <button type="button" class="btn-secondary btn-sm" data-detail-close title="Auswahl aufheben">✕</button>
+                </div>
+                <div class="muted text-xs" data-detail-where></div>
+                <label class="mt-2 block text-sm">Montagehöhe (m)
+                    <input type="number" class="input mt-1" min="0" max="10" step="0.1" data-detail-z data-testid="node-detail-z" />
+                </label>
+                <div class="mt-2 flex flex-wrap gap-2">
+                    <button type="button" class="btn-secondary btn-sm" data-detail-identify data-testid="node-detail-identify">Identify</button>
+                    <button type="button" class="btn-secondary btn-sm" data-detail-unplace data-testid="node-detail-unplace">Vom Plan nehmen</button>
+                    <a class="btn-secondary btn-sm" data-detail-edit>Bearbeiten</a>
+                </div>
+                <div class="muted mt-1 text-xs" data-detail-message></div>
+            </div>
+            <div data-node-palette data-testid="node-palette" class="flex max-h-80 flex-col gap-3 overflow-y-auto pr-1 lg:max-h-[36rem]"></div>
+        </aside>
+        <div class="order-1 lg:order-2">
+            <partial name="_MapPanel" />
+            <div class="muted mt-1 min-h-5 text-xs" data-map-status data-testid="map-status"></div>
+        </div>
+    </div>
+</section>
+<section class="card overflow-x-auto">
         <div class="mb-2 flex flex-wrap items-center justify-between gap-2">
             <h1 class="h1">Knoten</h1>
-            <form asp-action="Add" method="post" class="flex flex-wrap gap-2">
-                <input class="input w-40" name="id" placeholder="Knoten-ID (MAC)" required />
-                <input class="input w-36" name="name" placeholder="Name" />
-                <button class="btn-secondary btn-sm" type="submit">Knoten hinzufügen</button>
-            </form>
         </div>
         <table class="data-table" data-testid="node-table">
             <thead><tr><th>Name</th><th>Status</th><th>Position</th><th>Firmware</th><th>WLAN</th><th>Verlust</th><th>Zuletzt</th><th></th></tr></thead>
@@ -73,16 +144,3 @@
             </tbody>
         </table>
     </section>
-    <section class="card" data-module="node-placement">
-        <h2 class="h2 mb-2">Platzierung</h2>
-        <p class="muted mb-2">Knoten auf der Karte ziehen oder unten einen Knoten wählen und auf seine Position klicken.</p>
-        <div class="mb-2">
-            <select class="input" data-place-node data-testid="place-node">
-                <option value="">— Knoten zum Platzieren wählen —</option>
-                @foreach (var row in Model.Nodes) { <option value="@row.Node.Id">@(string.IsNullOrEmpty(row.Node.Name) ? row.Node.Id : row.Node.Name)</option> }
-            </select>
-        </div>
-        <div class="alert-error mb-2 hidden" data-error></div>
-        <partial name="_MapPanel" />
-    </section>
-</div>

@@ -6,6 +6,10 @@
 - Node firmware 0.2.1 supports the Seeed XIAO ESP32S3 and the Waveshare ESP32-C6-LCD-1.47 and drives the RGB LEDs of the Atom S3 Lite and the ESP32-C3-DevKitM-1.
 - Pairing a phone at a node: the node now advertises its name in the main advertising packet and offers the Device Information and Battery services, as phones expect from a Bluetooth keyboard.
 - Home Assistant no longer shows a second setup card for a node that it has just adopted.
+- The web UI opens in the Home Assistant sidebar and the Companion app again. Requests through ingress failed with an empty page (401) unless the browser still held a BLE-Loc login cookie.
+- The *Live-Karte* tab no longer ends in a 404 behind ingress.
+- Nodes page: drag nodes from a list onto the floor plan, move them there, set their mounting height, identify them or take them off the plan. On touch screens the grip handle drags, or a tap on a node and a tap on the plan places it.
+- Saving a node with an empty name no longer fails.
 
 ## 0.2.0
 

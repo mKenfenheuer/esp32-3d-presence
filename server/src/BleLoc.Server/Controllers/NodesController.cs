@@ -10,7 +10,7 @@ using Microsoft.EntityFrameworkCore;
 namespace BleLoc.Server.Controllers;
 
 public sealed record NodeRow(Data.Node Node, NodeStatus? Status, string? FloorName);
-public sealed record NodesViewModel(IReadOnlyList<NodeRow> Nodes, IReadOnlyList<PendingNode> Pending, IReadOnlyList<Floor> Floors, IReadOnlyList<FirmwareImage> Firmware);
+public sealed record NodesViewModel(IReadOnlyList<NodeRow> Nodes, IReadOnlyList<PendingNode> Pending, IReadOnlyList<Floor> Floors, IReadOnlyList<FirmwareImage> Firmware, IReadOnlyList<DiscoveredNode> Discovered);
 
 public sealed class NodeForm
 {
@@ -23,9 +23,12 @@ public sealed class NodeForm
     public bool Enabled { get; set; }
 }
 
-public sealed record PositionRequest(string Id, string FloorId, double X, double Y);
+/// <summary>Places a node. Without a floor the node leaves the plan; without Z it keeps its height.</summary>
+public sealed record PositionRequest(string Id, string? FloorId, double? X, double? Y, double? Z = null);
 
-public sealed class NodesController(AppDbContext db, NodeRuntime runtime, UdpTransport udp, SiteModelProvider site, LiveState live, NodeProvisioningService provisioning) : UiController
+public sealed record NodeIdRequest(string Id);
+
+public sealed class NodesController(AppDbContext db, NodeRuntime runtime, UdpTransport udp, SiteModelProvider site, LiveState live, NodeProvisioningService provisioning, NodeDiscovery discovery) : UiController
 {
     public async Task<IActionResult> Index(CancellationToken ct)
     {
@@ -35,7 +38,22 @@ public sealed class NodesController(AppDbContext db, NodeRuntime runtime, UdpTra
         var known = nodes.Select(n => n.Id).ToHashSet();
         var pending = runtime.Pending.Values.Where(p => !known.Contains(p.Id)).OrderByDescending(p => p.LastSeen).ToList();
         var firmware = await db.Firmware.AsNoTracking().OrderByDescending(f => f.UploadedAt).ToListAsync(ct);
-        return View(new NodesViewModel(rows, pending, floors, firmware));
+        // A node that is connected already announces adopted=0 for a moment after joining Wi-Fi.
+        var discovered = discovery.Unadopted().Where(d => !(runtime.Nodes.TryGetValue(d.Id, out var st) && st.Online)).ToList();
+        return View(new NodesViewModel(rows, pending, floors, firmware, discovered));
+    }
+
+    /// <summary>
+    /// Adopts a node over its local HTTP API: found via mDNS, or by the IP address the user
+    /// types in. Key and server address go straight to the node.
+    /// </summary>
+    [HttpPost]
+    public async Task<IActionResult> Adopt(string host, int? port, string? name, string? admin, [FromServices] NodeAdoptionService adoption, CancellationToken ct)
+    {
+        var result = await adoption.AdoptAsync(host ?? "", port ?? 80, name, admin, ct);
+        if (result.Ok) Flash($"Knoten {result.NodeId} übernommen. Er startet neu und meldet sich in wenigen Sekunden.");
+        else FlashError(result.Error!);
+        return RedirectToAction(nameof(Index));
     }
 
     /// <summary>Adds a node (pending or typed in) and shows its key once.</summary>
@@ -89,7 +107,7 @@ public sealed class NodesController(AppDbContext db, NodeRuntime runtime, UdpTra
     {
         var node = await db.Nodes.FindAsync([id], ct);
         if (node is null) return NotFound();
-        node.Name = form.Name.Trim();
+        node.Name = (form.Name ?? "").Trim();
         node.FloorId = string.IsNullOrEmpty(form.FloorId) ? null : form.FloorId;
         node.X = form.X;
         node.Y = form.Y;
@@ -109,12 +127,40 @@ public sealed class NodesController(AppDbContext db, NodeRuntime runtime, UdpTra
     {
         var node = await db.Nodes.FindAsync([r.Id], ct);
         if (node is null) return JsonError("Knoten nicht gefunden.", 404);
-        if (!await db.Floors.AnyAsync(f => f.Id == r.FloorId, ct)) return JsonError("Etage nicht gefunden.", 404);
-        node.FloorId = r.FloorId;
-        node.X = Math.Round(r.X, 2);
-        node.Y = Math.Round(r.Y, 2);
+        if (r.FloorId is null)
+        {
+            node.FloorId = null;
+            node.X = null;
+            node.Y = null;
+        }
+        else
+        {
+            var floor = await db.Floors.FindAsync([r.FloorId], ct);
+            if (floor is null) return JsonError("Etage nicht gefunden.", 404);
+            if (r.X is not double x || r.Y is not double y || !double.IsFinite(x) || !double.IsFinite(y))
+                return JsonError("Die Position braucht X und Y in Metern.");
+            node.FloorId = r.FloorId;
+            node.X = Math.Round(x, 2);
+            node.Y = Math.Round(y, 2);
+        }
+        if (r.Z is double z)
+        {
+            if (!double.IsFinite(z) || z < 0 || z > 10) return JsonError("Die Höhe liegt zwischen 0 und 10 m.");
+            node.Z = Math.Round(z, 2);
+        }
         await db.SaveChangesAsync(ct);
         site.Invalidate();
+        return Json(new { ok = true });
+    }
+
+    /// <summary>Lets the LED blink from the placement map, so the node on the plan can be matched to the device.</summary>
+    [HttpPost]
+    public async Task<IActionResult> Identify([FromBody] NodeIdRequest r, CancellationToken ct)
+    {
+        var cmd = new Protocol.V1.Command { Action = Protocol.V1.Command.Types.Action.Identify, IdentifyS = 10 };
+        var ack = await udp.SendCommandAsync(r.Id, cmd, ct);
+        if (ack is null) return JsonError("Der Knoten hat nicht geantwortet.", 504);
+        if (ack.Result != Ack.Types.Result.Ok) return JsonError($"Der Knoten meldet: {ack.Result} {ack.Message}".TrimEnd(), 409);
         return Json(new { ok = true });
     }
 
