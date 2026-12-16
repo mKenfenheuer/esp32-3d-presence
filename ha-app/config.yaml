@@ -17,8 +17,8 @@ boot: auto
 host_network: true
 ingress: true
 ingress_port: 8080
-panel_icon: mdi:map-marker-radius
-panel_title: BLE-Loc
+panel_icon: mdi:server-network
+panel_title: BLE-Loc Server
 # Announces the server to Home Assistant as Supervisor discovery service "bleloc".
 discovery:
   - bleloc

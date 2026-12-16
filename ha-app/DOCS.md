@@ -6,7 +6,7 @@ BLE-Loc locates Bluetooth devices in the house per room and, with enough nodes, 
 
 1. Add the repository under **Settings → Apps → App store → ⋮ → Repositories** with the URL of this Git repository.
 2. Install **BLE-Loc** and start it.
-3. Open the web UI with **Open web UI** or from the sidebar entry **BLE-Loc**.
+3. Use BLE-Loc from the sidebar entry **BLE-Loc**, the page of the BLE-Loc integration. The server's own web UI opens with **Open web UI** or with the link *BLE-Loc-Weboberfläche* on that page. Home Assistant may also add the app to the sidebar as **BLE-Loc Server**; switch off *Show in sidebar* on the app page if you do not need it.
 4. Install the integration: in the Marketplace (formerly HACS) add this repository as a custom repository of type *Integration* and install **BLE-Loc**, or copy `custom_components/bleloc` into the `custom_components` folder of the Home Assistant configuration. Restart Home Assistant.
 5. Home Assistant shows **BLE-Loc** under **Settings → Devices & services → Discovered**. Confirm it. The app provides host, port and API key itself, so no input is needed.
 

@@ -1,5 +1,9 @@
 # Changelog
 
+## Unreleased
+
+- The app's own sidebar entry is called *BLE-Loc Server* with its own icon, so it no longer looks like a second copy of the BLE-Loc page. Switch it off under *Show in sidebar* if you do not need it.
+
 ## 0.3.1
 
 - Add devices by name: *Gerät hinzufügen* in the Home Assistant page (tab *Geräte*) and on the *Geräte* page of the web UI. The nodes scan actively for 3 minutes and report names and manufacturers; pick the device from the list.
