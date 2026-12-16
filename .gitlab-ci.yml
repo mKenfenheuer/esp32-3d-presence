@@ -61,6 +61,7 @@ home-assistant:
   image: python:3.14-slim
   script:
     - pip install --quiet pytest-homeassistant-custom-component
+    - python tests_ha/requirements.py > /tmp/ha-req.txt && pip install --quiet -r /tmp/ha-req.txt
     - python -m pytest -c tests_ha/pytest.ini tests_ha
 
 images:

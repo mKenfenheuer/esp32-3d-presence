@@ -57,6 +57,7 @@ jobs:
         with:
           python-version: "3.14"
       - run: pip install --quiet pytest-homeassistant-custom-component
+      - run: python tests_ha/requirements.py > /tmp/ha-req.txt && pip install --quiet -r /tmp/ha-req.txt
       - run: python -m pytest -c tests_ha/pytest.ini tests_ha
 
   hassfest:

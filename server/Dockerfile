@@ -4,7 +4,7 @@
 # Multi-arch: docker buildx build --platform linux/amd64,linux/arm64 -f server/Dockerfile .
 
 # Tailwind CSS and TypeScript bundles (architecture independent).
-FROM --platform=$BUILDPLATFORM node:22-bookworm-slim AS client
+FROM --platform=$BUILDPLATFORM mirror.gcr.io/library/node:22-bookworm-slim AS client
 WORKDIR /src/server/src/BleLoc.Server/ClientApp
 COPY server/src/BleLoc.Server/ClientApp/package.json server/src/BleLoc.Server/ClientApp/package-lock.json ./
 RUN npm ci --no-audit --no-fund
