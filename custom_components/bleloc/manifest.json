@@ -1,6 +1,9 @@
 {
   "domain": "bleloc",
   "name": "BLE-Loc",
+  "after_dependencies": [
+    "hassio"
+  ],
   "bluetooth": [
     {
       "connectable": true,
