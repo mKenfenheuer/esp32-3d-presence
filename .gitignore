@@ -5,7 +5,13 @@ TestResults/
 *.user
 server/data/
 server/data-demo/
-server/src/BleLoc.Server/data/
+# Runtime data when the server runs from its project folder. The folder name
+# collides with Data/ (sources) on case-insensitive file systems, so list files.
+*.db
+*.db-shm
+*.db-wal
+server/src/BleLoc.Server/[dD]ata/plans/
+server/src/BleLoc.Server/[dD]ata/firmware/
 server/src/BleLoc.Server/wwwroot/css/app.css
 server/src/BleLoc.Server/wwwroot/js/
 
