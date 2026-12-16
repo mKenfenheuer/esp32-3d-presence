@@ -105,11 +105,14 @@ class FakeBleLocServer:
         self.adopt_requests: list[tuple[str, dict[str, Any]]] = []
         self.adopt_status = 200
         self.adopted_keys: dict[str, str] = {}
+        self.identify_requests: list[tuple[str, str]] = []
+        self.identify_status = 200
         app = web.Application()
         app.router.add_get("/api/v1/info", self._info)
         app.router.add_get("/api/v1/state", self._state)
         app.router.add_get("/api/v1/ws", self._ws)
         app.router.add_post("/api/v1/nodes/{id}/adopt", self._adopt)
+        app.router.add_post("/api/v1/nodes/{id}/identify", self._identify)
         self.server = TestServer(app, host="127.0.0.1")
 
     @property
@@ -148,6 +151,18 @@ class FakeBleLocServer:
         return web.json_response(
             {"id": node_id, "key": key, "created": created, "udp_port": 47900}
         )
+
+    async def _identify(self, request: web.Request) -> web.Response:
+        if not self._authorized(request):
+            return web.Response(status=401)
+        if self.identify_status != 200:
+            return web.json_response(
+                {"error": "The node is offline or did not answer."},
+                status=self.identify_status,
+            )
+        seconds = request.query.get("seconds", "10")
+        self.identify_requests.append((request.match_info["id"], seconds))
+        return web.json_response({"ok": True, "seconds": int(seconds)})
 
     async def _ws(self, request: web.Request) -> web.StreamResponse:
         if not self._authorized(request):

@@ -203,6 +203,8 @@ class BleLocHub:
         object_id = str(data["id"])
         is_new = object_id not in self.objects[kind]
         self.objects[kind][object_id] = data
+        if kind == KIND_NODE and data.get("online"):
+            self._abort_node_flows(object_id)
         entry_id = self.entry.entry_id
         if is_new:
             async_dispatcher_send(self.hass, signal_new(entry_id, kind), [object_id])
@@ -218,6 +220,19 @@ class BleLocHub:
                     )
 
     @callback
+    def _abort_node_flows(self, node_id: str) -> None:
+        """Close setup cards of a node that is connected to this server.
+
+        The node briefly announces adopted=0 over mDNS while it joins Wi-Fi;
+        Home Assistant may turn that into a card after the setup finished.
+        """
+        flows = self.hass.config_entries.flow.async_progress_by_handler(
+            DOMAIN, match_context={"unique_id": f"node_{node_id}"}
+        )
+        for flow in flows:
+            self.hass.config_entries.flow.async_abort(flow["flow_id"])
+
+    @callback
     def _apply_snapshot(self, snapshot: dict[str, Any], *, notify: bool) -> None:
         if isinstance(snapshot.get("server"), dict):
             self.info = snapshot["server"]
@@ -231,6 +246,10 @@ class BleLocHub:
             }
             old_ids = set(self.objects[kind])
             self.objects[kind] = new_objects
+            if kind == KIND_NODE:
+                for oid, node in new_objects.items():
+                    if node.get("online"):
+                        self._abort_node_flows(oid)
             if not notify:
                 continue
             added = [oid for oid in new_objects if oid not in old_ids]

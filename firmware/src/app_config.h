@@ -13,12 +13,28 @@
 #ifndef BLELOC_LED_ACTIVE_HIGH
 #define BLELOC_LED_ACTIVE_HIGH 1
 #endif
+// Status LED type: none, a plain LED on a GPIO, or one WS2812 RGB LED.
+#define BLELOC_LED_NONE 0
+#define BLELOC_LED_GPIO_TYPE 1
+#define BLELOC_LED_WS2812 2
+#ifndef BLELOC_LED_TYPE
+#if BLELOC_LED_GPIO >= 0
+#define BLELOC_LED_TYPE BLELOC_LED_GPIO_TYPE
+#else
+#define BLELOC_LED_TYPE BLELOC_LED_NONE
+#endif
+#endif
 #ifndef BLELOC_BUTTON_GPIO
 #define BLELOC_BUTTON_GPIO -1
 #endif
 #ifndef BLELOC_MAX_DEVICES
 #define BLELOC_MAX_DEVICES 100
 #endif
+// Debug only: opens enrollment right after the BLE host starts (never in releases).
+#ifndef BLELOC_ENROLL_DEBUG
+#define BLELOC_ENROLL_DEBUG 0
+#endif
+
 #ifndef BLELOC_WEBUI_SELFTEST
 #define BLELOC_WEBUI_SELFTEST 0
 #endif

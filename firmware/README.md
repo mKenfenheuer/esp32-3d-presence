@@ -9,13 +9,17 @@ The firmware is an independent implementation based on the Bluetooth Core Specif
 | Environment | Board | Chip | LED | Button | Fingerprint table |
 | --- | --- | --- | --- | --- | --- |
 | `nanoc6` (default) | M5Stack NanoC6 | ESP32-C6 | blue LED, GPIO7 | GPIO9 | 200 |
-| `atoms3lite` | M5Stack Atom S3 Lite | ESP32-S3 | none (RGB LED not used) | GPIO41 | 150 |
-| `esp32c3` | ESP32-C3-DevKitM-1 | ESP32-C3 | none | GPIO9 | 100 |
+| `waveshare-c6-lcd147` | Waveshare ESP32-C6-LCD-1.47 | ESP32-C6 | WS2812 RGB LED, GPIO8 (display not used) | GPIO9 (BOOT) | 200 |
+| `atoms3lite` | M5Stack Atom S3 Lite | ESP32-S3 | WS2812 RGB LED, GPIO35 | GPIO41 | 150 |
+| `xiao-esp32s3` | Seeed Studio XIAO ESP32S3 | ESP32-S3 | yellow LED, GPIO21, active low | GPIO0 (BOOT) | 150 |
+| `esp32c3` | ESP32-C3-DevKitM-1 | ESP32-C3 | WS2812 RGB LED, GPIO8 | GPIO9 | 100 |
 | `esp32poe` | Olimex ESP32-POE | ESP32 | none | GPIO34 (BUT1) | 45 |
+
+`esptool.py flash_id` tells boards with the same chip apart: the XIAO ESP32S3 reports *Embedded PSRAM 8MB*, the Atom S3 Lite *Embedded Flash 8MB*. The NanoC6 and the Waveshare board both carry an ESP32-C6FH4; check the board itself.
 
 All boards use the same 4 MB partition table with two OTA slots ([partitions.csv](partitions.csv)). The `esp32poe` build uses Ethernet (LAN8720, DHCP) instead of WLAN.
 
-LED and button pins are build flags in [platformio.ini](platformio.ini) (`BLELOC_LED_GPIO`, `BLELOC_BUTTON_GPIO`; `-1` disables them). A new board needs one more environment with these flags.
+LED and button are build flags in [platformio.ini](platformio.ini): `BLELOC_LED_GPIO` and `BLELOC_BUTTON_GPIO` (`-1` disables them), `BLELOC_LED_TYPE` (`1` plain LED, `2` one WS2812 RGB LED) and `BLELOC_LED_ACTIVE_HIGH` (`0` for LEDs that light when the pin is low). A new board needs one more environment with these flags.
 
 ## Build and flash
 
@@ -84,13 +88,13 @@ The page runs over plain HTTP. Anyone who can sniff the WLAN sees the admin pass
 
 ## Operation
 
-| Situation | LED (NanoC6) |
-| --- | --- |
-| Button held during boot (factory reset pending) | fast blinking |
-| Hotspot open | double flash every 1.5 seconds |
-| Waiting for network or server | short flash every second |
-| Connected to the server | off; on if the server sets `led_enabled` |
-| *Identify* command from the server | blinks at 5 Hz for the requested time |
+| Situation | Plain LED | RGB LED |
+| --- | --- | --- |
+| Button held during boot (factory reset pending) | fast blinking | fast blinking, red |
+| Hotspot open | double flash every 1.5 seconds | double flash, amber |
+| Waiting for network or server | short flash every second | short flash, blue |
+| Connected to the server | off; on if the server sets `led_enabled` | off; dim green if the server sets `led_enabled` |
+| *Identify* (button in Home Assistant, server web UI or Improv) | blinks at 5 Hz for the requested time | blinks white at 5 Hz |
 
 **Factory reset:** hold the button while powering the node, and keep it pressed for 5 seconds, or use *Factory reset* on the web page. The node erases the WLAN credentials, the node key, the passwords and the stored configuration and opens the open setup hotspot. The boot counter survives the reset, because the server uses it for replay protection. The button reset is also the way back when the admin password is lost.
 
@@ -150,7 +154,7 @@ pio run -e nanoc6 -t upload         # flash the normal firmware afterwards
 
 ## Known limits
 
-- The firmware builds for all four boards. On a NanoC6, the hotspot, web UI, login, settings storage, WLAN scan and fallback hotspot passed the self-test, and the BLE setup passed a test with a Bluetooth client on a Mac (discovery, device info, identify, WLAN scan, rejected packets, failed WLAN connection). Joining the hotspot from a phone, radio behaviour with a real server, enrollment with iOS and Android, Ethernet and OTA still need a test on real hardware.
+- The firmware builds for all six boards. On a Waveshare ESP32-C6-LCD-1.47 (then still with the `nanoc6` build), the hotspot, web UI, login, settings storage, WLAN scan and fallback hotspot passed the self-test, and the BLE setup passed a test with a Bluetooth client on a Mac (discovery, device info, identify, WLAN scan, rejected packets, failed WLAN connection). Joining the hotspot from a phone, radio behaviour with a real server, enrollment with iOS and Android, Ethernet and OTA still need a test on real hardware.
 - WLAN and Bluetooth share one antenna. While the node transmits, it misses advertisements. The `esp32poe` board avoids this with Ethernet.
 
 ## License

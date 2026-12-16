@@ -8,7 +8,7 @@ The design and its reasoning are in [Design-Dokument BLE-Raumortung auf Basis vo
 
 | Folder | Content | Technology |
 | --- | --- | --- |
-| [firmware/](firmware/) | node firmware for M5Stack NanoC6, Atom S3 Lite, ESP32-C3 and Olimex ESP32-POE | PlatformIO, ESP-IDF 5.5, NimBLE, nanopb |
+| [firmware/](firmware/) | node firmware for M5Stack NanoC6 and Atom S3 Lite, Seeed XIAO ESP32S3, Waveshare ESP32-C6-LCD-1.47, ESP32-C3 and Olimex ESP32-POE | PlatformIO, ESP-IDF 5.5, NimBLE, nanopb |
 | [server/](server/) | server with localisation engine, web UI, REST/WebSocket API, simulator | .NET 10, ASP.NET Core MVC, Tailwind CSS, SignalR, EF Core with SQLite |
 | [ha-app/](ha-app/) | Home Assistant app (formerly add-on) that runs the server | Supervisor app on top of the server image |
 | [custom_components/bleloc/](custom_components/bleloc/) | Home Assistant integration with device trackers, room and floor sensors, occupancy | Python, `local_push` over WebSocket |

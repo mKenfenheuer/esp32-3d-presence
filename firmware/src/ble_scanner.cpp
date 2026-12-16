@@ -4,6 +4,7 @@
 #include <atomic>
 #include <cstring>
 
+#include "app_config.h"
 #include "device_id.h"
 #include "enroll.h"
 #include "esp_log.h"
@@ -158,6 +159,9 @@ void on_sync() {
   ESP_LOGI(TAG, "BLE host synced, scanning");
   start_scan();
   start_beacon();
+#if BLELOC_ENROLL_DEBUG
+  enroll::start("BLE-Loc", 900, nullptr);
+#endif
 }
 
 void on_reset(int reason) {

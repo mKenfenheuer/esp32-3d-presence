@@ -42,7 +42,7 @@ jobs:
       - run: pip install --quiet platformio
       - run: pio test -e native
         working-directory: firmware
-      - run: pio run -e nanoc6 -e atoms3lite -e esp32c3 -e esp32poe
+      - run: pio run -e nanoc6 -e waveshare-c6-lcd147 -e atoms3lite -e xiao-esp32s3 -e esp32c3 -e esp32poe
         working-directory: firmware
       - uses: actions/upload-artifact@v4
         with:

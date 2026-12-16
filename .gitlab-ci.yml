@@ -50,7 +50,7 @@ firmware:
   script:
     - cd firmware
     - pio test -e native
-    - pio run -e nanoc6 -e atoms3lite -e esp32c3 -e esp32poe
+    - pio run -e nanoc6 -e waveshare-c6-lcd147 -e atoms3lite -e xiao-esp32s3 -e esp32c3 -e esp32poe
   artifacts:
     paths:
       - firmware/.pio/build/*/firmware.bin

@@ -38,6 +38,7 @@ public static class ApiEndpoints
             return Json(stays);
         });
         api.MapPost("/nodes/{id}/adopt", AdoptNodeAsync);
+        api.MapPost("/nodes/{id}/identify", IdentifyNodeAsync);
         api.Map("/ws", HandleWebSocketAsync);
     }
 
@@ -46,11 +47,27 @@ public static class ApiEndpoints
     private static IResult Error(string message, int status = StatusCodes.Status400BadRequest)
         => Results.Json(new { error = message }, LiveState.Json, statusCode: status);
 
+    /// <summary>Makes the status LED of a node blink so it can be found.</summary>
+    private static async Task<IResult> IdentifyNodeAsync(string id, int? seconds, UdpTransport udp, CancellationToken ct)
+    {
+        var duration = (uint)Math.Clamp(seconds ?? 10, 1, 120);
+        var cmd = new BleLoc.Protocol.V1.Command { Action = BleLoc.Protocol.V1.Command.Types.Action.Identify, IdentifyS = duration };
+        var ack = await udp.SendCommandAsync(id, cmd, ct);
+        if (ack is null) return Error("The node is offline or did not answer.", StatusCodes.Status504GatewayTimeout);
+        if (ack.Result != BleLoc.Protocol.V1.Ack.Types.Result.Ok)
+            return Error($"The node rejected the command: {ack.Result} {ack.Message}".TrimEnd(), StatusCodes.Status409Conflict);
+        return Json(new { ok = true, seconds = duration });
+    }
+
     /// <summary>Creates the node or rotates its key and returns the key for provisioning.</summary>
     private static async Task<IResult> AdoptNodeAsync(string id, HttpRequest request, NodeProvisioningService provisioning,
-        UdpTransport udp, IOptions<BleLocOptions> options, CancellationToken ct)
+        UdpTransport udp, NodeRuntime runtime, IOptions<BleLocOptions> options, CancellationToken ct)
     {
         if (!NodeId.TryParse(id, out var nodeId)) return Error("The node id consists of 12 hex characters (base MAC).");
+        // A connected node holds the current key. A new key would lock it out the
+        // next time it restarts, because it refuses a second adoption.
+        if (runtime.Nodes.TryGetValue(nodeId.ToString(), out var status) && status.Online)
+            return Error("The node is connected to this server and adopted already.", StatusCodes.Status409Conflict);
 
         // The body is optional; read it by hand so an empty body passes with any content type.
         AdoptRequest? body = null;

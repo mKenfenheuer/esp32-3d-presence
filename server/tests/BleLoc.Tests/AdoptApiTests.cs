@@ -49,6 +49,33 @@ public class AdoptApiTests(ServerFixture server) : IClassFixture<ServerFixture>
         Assert.Equal("Bad", (await FindNode("aabbcc000002")).Name);
     }
 
+    [Fact]
+    public async Task Adopt_keeps_the_key_of_a_connected_node()
+    {
+        var first = await Adopt("aabbcc000003", new StringContent(""));
+        var runtime = server.App.Services.GetRequiredService<BleLoc.Server.Transport.NodeRuntime>();
+        runtime.Get("aabbcc000003").Online = true;
+        try
+        {
+            var response = await server.Http.PostAsync("/api/v1/nodes/aabbcc000003/adopt", new StringContent(""));
+            Assert.Equal(HttpStatusCode.Conflict, response.StatusCode);
+            Assert.Equal(first.GetProperty("key").GetString(), Hex.Lower((await FindNode("aabbcc000003")).Key));
+        }
+        finally
+        {
+            runtime.Get("aabbcc000003").Online = false;
+        }
+    }
+
+    [Fact]
+    public async Task Identify_reports_an_offline_node()
+    {
+        var response = await server.Http.PostAsync("/api/v1/nodes/aabbcc0000ff/identify", new StringContent(""));
+        Assert.Equal(HttpStatusCode.GatewayTimeout, response.StatusCode);
+        var body = JsonDocument.Parse(await response.Content.ReadAsStringAsync()).RootElement;
+        Assert.False(string.IsNullOrEmpty(body.GetProperty("error").GetString()));
+    }
+
     [Theory]
     [InlineData("nothex000000")]
     [InlineData("aabbcc")]

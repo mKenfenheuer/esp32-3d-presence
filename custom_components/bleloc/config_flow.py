@@ -50,6 +50,7 @@ from .api import (
     BleLocAuthError,
     BleLocClient,
     BleLocConnectionError,
+    BleLocNodeConnectedError,
     NodeAlreadyAdoptedError,
     NodeError,
     NodeUnreachableError,
@@ -63,6 +64,7 @@ from .const import (
     DEFAULT_NAME,
     DEFAULT_PORT,
     DOMAIN,
+    KIND_NODE,
     NODE_HTTP_PORT,
     NODE_NAME_MAX,
     NODE_PASSWORD_MAX,
@@ -371,7 +373,9 @@ class BleLocConfigFlow(ConfigFlow, domain=DOMAIN):
         node_id = str(props.get("id") or "").lower().replace(":", "")
         if not _NODE_ID.fullmatch(node_id) or discovery_info.port is None:
             return self.async_abort(reason="invalid_discovery")
-        if str(props.get("adopted") or "0") != "0":
+        if str(props.get("adopted") or "0") != "0" or self._node_online(node_id):
+            # An online node is adopted even if a stale mDNS record says otherwise:
+            # the node announces adopted=0 briefly after joining Wi-Fi.
             return self.async_abort(reason="already_adopted")
         return await self._async_start_node_flow(
             _Node(
@@ -700,7 +704,24 @@ class BleLocConfigFlow(ConfigFlow, domain=DOMAIN):
         return _Outcome()
 
     @callback
+    def _node_online(self, node_id: str) -> bool:
+        """True if a set-up server reports the node as connected."""
+        for entry in self._server_entries():
+            hub = getattr(entry, "runtime_data", None)
+            node = hub.get(KIND_NODE, node_id) if hub is not None else None
+            if node is not None and node.get("online"):
+                return True
+        return False
+
+    @callback
     def _async_abort_adopted(self, entry: ConfigEntry) -> ConfigFlowResult:
+        # Bluetooth and mDNS may both have offered the node: close the other card.
+        for flow in self._async_in_progress(include_uninitialized=True):
+            if (
+                flow["flow_id"] != self.flow_id
+                and flow["context"].get("unique_id") == self.unique_id
+            ):
+                self.hass.config_entries.flow.async_abort(flow["flow_id"])
         return self.async_abort(
             reason="node_adopted", description_placeholders={"server": entry.title}
         )
@@ -730,6 +751,8 @@ class BleLocConfigFlow(ConfigFlow, domain=DOMAIN):
         )
         try:
             adopted = await client.async_adopt_node(node.id, name)
+        except BleLocNodeConnectedError as err:
+            raise AbortFlow("already_adopted") from err
         except BleLocAuthError:
             return {"base": "invalid_auth"}, ""
         except BleLocConnectionError as err:

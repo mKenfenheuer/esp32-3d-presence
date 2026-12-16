@@ -24,6 +24,7 @@ The WebSocket endpoint accepts the same header. Clients that cannot set headers 
 | GET | `/api/v1/nodes` | `Node[]` |
 | GET | `/api/v1/devices/{id}/history?from=<iso>&to=<iso>` | `HistoryEntry[]` |
 | POST | `/api/v1/nodes/{id}/adopt` | `AdoptResult` |
+| POST | `/api/v1/nodes/{id}/identify?seconds=10` | `{"ok": true, "seconds": 10}` |
 
 ### Adopt a node
 
@@ -35,8 +36,13 @@ The WebSocket endpoint accepts the same header. Clients that cannot set headers 
 
 - If the node is unknown, the server creates it with a new key, as *Nodes → Add* in the web UI does.
 - If the node exists, the server replaces its key. The node can no longer connect with the old key. A non-empty `name` replaces the stored name; otherwise the name stays.
+- If the node is connected to the server right now, the server keeps the key and answers HTTP 409. The node holds the current key and refuses a second adoption, so a new key would lock it out at its next restart. Reset the node first to adopt it again.
 
 An invalid id or name gets HTTP 400 with `{"error": "..."}`. API keys have no scopes, so every API key may adopt nodes and read their keys.
+
+### Identify a node
+
+`POST /api/v1/nodes/{id}/identify` makes the status LED of the node blink for `seconds` (1 to 120, default 10): white on RGB LEDs, fast blinking on plain LEDs. An offline node gets HTTP 504, a node without a usable LED HTTP 409, both with `{"error": "..."}`.
 
 ## WebSocket
 

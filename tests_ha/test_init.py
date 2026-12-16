@@ -5,11 +5,12 @@ from __future__ import annotations
 import asyncio
 from collections.abc import Callable
 import copy
+from ipaddress import ip_address
 from unittest.mock import patch
 
 import pytest
 
-from homeassistant.config_entries import ConfigEntryState
+from homeassistant.config_entries import SOURCE_ZEROCONF, ConfigEntryState
 from homeassistant.const import (
     STATE_HOME,
     STATE_NOT_HOME,
@@ -18,11 +19,14 @@ from homeassistant.const import (
     STATE_UNAVAILABLE,
 )
 from homeassistant.core import HomeAssistant
+from homeassistant.data_entry_flow import FlowResultType
+from homeassistant.exceptions import HomeAssistantError
 from homeassistant.helpers import (
     area_registry as ar,
     device_registry as dr,
     entity_registry as er,
 )
+from homeassistant.helpers.service_info.zeroconf import ZeroconfServiceInfo
 
 from .conftest import DOMAIN, SERVER_ID, FakeBleLocServer
 
@@ -32,6 +36,7 @@ FLOOR = "sensor.iphone_max_floor"
 OCCUPIED = "binary_sensor.kuche_occupied"
 PERSONS = "sensor.kuche_persons"
 NODE = "binary_sensor.kuche_ost_online"
+IDENTIFY = "button.kuche_ost_identify"
 
 
 @pytest.fixture(autouse=True)
@@ -270,3 +275,77 @@ async def test_unload(hass: HomeAssistant, fake_server, config_entry) -> None:
     async with asyncio.timeout(5):
         while fake_server.clients:
             await asyncio.sleep(0.02)
+
+
+async def test_identify_button(hass: HomeAssistant, fake_server, config_entry) -> None:
+    """The button asks the server to make the node blink; errors reach the user."""
+    await setup(hass, fake_server, config_entry)
+    assert state(hass, IDENTIFY) is not None and state(hass, IDENTIFY) != STATE_UNAVAILABLE
+
+    await hass.services.async_call(
+        "button", "press", {"entity_id": IDENTIFY}, blocking=True
+    )
+    assert fake_server.identify_requests == [("240ac4123456", "10")]
+
+    fake_server.identify_status = 504
+    with pytest.raises(HomeAssistantError, match="offline"):
+        await hass.services.async_call(
+            "button", "press", {"entity_id": IDENTIFY}, blocking=True
+        )
+
+
+async def test_identify_button_unavailable_when_node_offline(
+    hass: HomeAssistant, fake_server, config_entry
+) -> None:
+    """An offline node cannot blink, so its button is unavailable."""
+    fake_server.snapshot["nodes"][0]["online"] = False
+    await setup(hass, fake_server, config_entry)
+    assert state(hass, IDENTIFY) == STATE_UNAVAILABLE
+
+
+def _node_discovery(node_id: str) -> ZeroconfServiceInfo:
+    return ZeroconfServiceInfo(
+        ip_address=ip_address("127.0.0.1"),
+        ip_addresses=[ip_address("127.0.0.1")],
+        hostname=f"bleloc-{node_id}.local.",
+        name=f"bleloc-{node_id}._bleloc-node._tcp.local.",
+        port=80,
+        type="_bleloc-node._tcp.local.",
+        properties={"id": node_id, "adopted": "0", "board": "esp32", "fw": "0.2.1"},
+    )
+
+
+async def test_discovery_of_online_node_is_dropped(
+    hass: HomeAssistant, fake_server, config_entry
+) -> None:
+    """A stale mDNS record with adopted=0 does not offer a connected node."""
+    await setup(hass, fake_server, config_entry)
+    result = await hass.config_entries.flow.async_init(
+        DOMAIN,
+        context={"source": SOURCE_ZEROCONF},
+        data=_node_discovery("240ac4123456"),
+    )
+    assert result["type"] is FlowResultType.ABORT
+    assert result["reason"] == "already_adopted"
+
+
+async def test_node_coming_online_closes_its_card(
+    hass: HomeAssistant, fake_server, config_entry
+) -> None:
+    """A card opened before the node connected disappears once it is online."""
+    fake_server.snapshot["nodes"][0]["online"] = False
+    await setup(hass, fake_server, config_entry)
+    result = await hass.config_entries.flow.async_init(
+        DOMAIN,
+        context={"source": SOURCE_ZEROCONF},
+        data=_node_discovery("240ac4123456"),
+    )
+    assert result["type"] is FlowResultType.FORM
+    assert hass.config_entries.flow.async_progress_by_handler(DOMAIN)
+
+    node = copy.deepcopy(fake_server.snapshot["nodes"][0])
+    node["online"] = True
+    await fake_server.push({"type": "node", "data": node})
+    await wait_for(
+        hass, lambda: not hass.config_entries.flow.async_progress_by_handler(DOMAIN)
+    )

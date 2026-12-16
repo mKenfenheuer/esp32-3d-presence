@@ -23,6 +23,10 @@ class BleLocAuthError(BleLocError):
     """The server rejected the API key (HTTP 401)."""
 
 
+class BleLocNodeConnectedError(BleLocError):
+    """The server refused to adopt a node that is connected to it (HTTP 409)."""
+
+
 class NodeError(BleLocError):
     """The node is unreachable or rejected the adoption request."""
 
@@ -71,7 +75,12 @@ class BleLocClient:
         except (aiohttp.ClientError, TimeoutError, ValueError) as err:
             raise BleLocConnectionError(str(err) or type(err).__name__) from err
 
-    async def _post(self, path: str, payload: dict[str, Any]) -> Any:
+    async def _post(
+        self,
+        path: str,
+        payload: dict[str, Any],
+        conflict: type[BleLocError] | None = None,
+    ) -> Any:
         url = f"{self.base_url}{API_PREFIX}{path}"
         try:
             async with asyncio.timeout(REQUEST_TIMEOUT):
@@ -80,6 +89,8 @@ class BleLocClient:
                 ) as resp:
                     if resp.status in (401, 403):
                         raise BleLocAuthError(f"API key rejected ({resp.status})")
+                    if resp.status == 409 and conflict is not None:
+                        raise conflict(f"Conflict for {path}")
                     if resp.status != 200:
                         raise BleLocConnectionError(
                             f"Unexpected status {resp.status} for {path}"
@@ -98,10 +109,32 @@ class BleLocClient:
 
     async def async_adopt_node(self, node_id: str, name: str = "") -> dict[str, Any]:
         """Create the node or rotate its key; return the AdoptResult object."""
-        result = await self._post(f"/nodes/{node_id}/adopt", {"name": name})
+        result = await self._post(
+            f"/nodes/{node_id}/adopt", {"name": name}, conflict=BleLocNodeConnectedError
+        )
         if not isinstance(result, dict) or not isinstance(result.get("key"), str):
             raise BleLocConnectionError("Invalid adopt response")
         return result
+
+    async def async_identify_node(self, node_id: str, seconds: int = 10) -> None:
+        """Make the status LED of a node blink."""
+        url = f"{self.base_url}{API_PREFIX}/nodes/{node_id}/identify"
+        try:
+            async with asyncio.timeout(REQUEST_TIMEOUT):
+                async with self._session.post(
+                    url, headers=self._headers, params={"seconds": str(seconds)}
+                ) as resp:
+                    if resp.status in (401, 403):
+                        raise BleLocAuthError(f"API key rejected ({resp.status})")
+                    if resp.status == 200:
+                        return
+                    try:
+                        message = str((await resp.json()).get("error") or "")
+                    except (aiohttp.ContentTypeError, ValueError, AttributeError):
+                        message = ""
+                    raise BleLocError(message or f"Unexpected status {resp.status}")
+        except (aiohttp.ClientError, TimeoutError) as err:
+            raise BleLocConnectionError(str(err) or type(err).__name__) from err
 
     async def async_ws_connect(self) -> aiohttp.ClientWebSocketResponse:
         """Open the live event WebSocket."""

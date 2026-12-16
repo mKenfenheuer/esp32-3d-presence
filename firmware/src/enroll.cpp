@@ -20,6 +20,11 @@ namespace {
 
 constexpr uint16_t kAppearanceKeyboard = 0x03C1;
 constexpr uint16_t kUuidHidService = 0x1812;
+constexpr uint16_t kUuidDeviceInfo = 0x180A;
+constexpr uint16_t kUuidBattery = 0x180F;
+// Longest name that still fits into the advertising packet next to flags,
+// appearance and the HID service UUID (31 - 3 - 4 - 4 - 2 bytes).
+constexpr size_t kMaxAdvName = 18;
 
 std::atomic<bool> s_active{false};
 Callback s_callback = nullptr;
@@ -58,6 +63,15 @@ const Blob kReportBlob = {kReport, sizeof(kReport)};
 const Blob kReportRefBlob = {kReportRef, sizeof(kReportRef)};
 const Blob kProtocolModeBlob = {&s_protocol_mode, 1};
 
+// HID over GATT requires the Device Information Service with a PnP ID and the
+// Battery Service; iOS and Android expect both from a keyboard.
+const uint8_t kManufacturer[] = {'B', 'L', 'E', '-', 'L', 'o', 'c'};
+const uint8_t kPnpId[7] = {0x02, 0x3A, 0x30, 0x01, 0x00, 0x00, 0x01};  // USB-IF, Espressif VID 0x303A, PID 1, v1.0
+const uint8_t kBatteryLevel[1] = {100};
+const Blob kManufacturerBlob = {kManufacturer, sizeof(kManufacturer)};
+const Blob kPnpIdBlob = {kPnpId, sizeof(kPnpId)};
+const Blob kBatteryBlob = {kBatteryLevel, sizeof(kBatteryLevel)};
+
 int access_blob(uint16_t, uint16_t, ble_gatt_access_ctxt* ctxt, void* arg) {
   const Blob* blob = static_cast<const Blob*>(arg);
   switch (ctxt->op) {
@@ -79,9 +93,12 @@ ble_uuid16_t uuid16(uint16_t value) {
 }
 
 ble_uuid16_t s_uuid_service, s_uuid_info, s_uuid_map, s_uuid_report, s_uuid_mode, s_uuid_ctrl, s_uuid_ref;
+ble_uuid16_t s_uuid_dis, s_uuid_manufacturer, s_uuid_pnp, s_uuid_bas, s_uuid_battery;
 ble_gatt_dsc_def s_report_dscs[2];
 ble_gatt_chr_def s_chrs[6];
-ble_gatt_svc_def s_svcs[2];
+ble_gatt_chr_def s_dis_chrs[3];
+ble_gatt_chr_def s_bas_chrs[2];
+ble_gatt_svc_def s_svcs[4];
 
 void build_services() {
   s_uuid_service = uuid16(kUuidHidService);
@@ -126,10 +143,38 @@ void build_services() {
   s_chrs[4].flags = BLE_GATT_CHR_F_WRITE_NO_RSP;
   // s_chrs[5] stays zero: terminator
 
+  s_uuid_dis = uuid16(kUuidDeviceInfo);
+  s_uuid_manufacturer = uuid16(0x2A29);
+  s_uuid_pnp = uuid16(0x2A50);
+  std::memset(s_dis_chrs, 0, sizeof(s_dis_chrs));
+  s_dis_chrs[0].uuid = &s_uuid_manufacturer.u;
+  s_dis_chrs[0].access_cb = access_blob;
+  s_dis_chrs[0].arg = const_cast<Blob*>(&kManufacturerBlob);
+  s_dis_chrs[0].flags = BLE_GATT_CHR_F_READ;
+  s_dis_chrs[1].uuid = &s_uuid_pnp.u;
+  s_dis_chrs[1].access_cb = access_blob;
+  s_dis_chrs[1].arg = const_cast<Blob*>(&kPnpIdBlob);
+  s_dis_chrs[1].flags = BLE_GATT_CHR_F_READ;
+
+  s_uuid_bas = uuid16(kUuidBattery);
+  s_uuid_battery = uuid16(0x2A19);
+  std::memset(s_bas_chrs, 0, sizeof(s_bas_chrs));
+  s_bas_chrs[0].uuid = &s_uuid_battery.u;
+  s_bas_chrs[0].access_cb = access_blob;
+  s_bas_chrs[0].arg = const_cast<Blob*>(&kBatteryBlob);
+  s_bas_chrs[0].flags = BLE_GATT_CHR_F_READ | BLE_GATT_CHR_F_NOTIFY;
+
   std::memset(s_svcs, 0, sizeof(s_svcs));
   s_svcs[0].type = BLE_GATT_SVC_TYPE_PRIMARY;
   s_svcs[0].uuid = &s_uuid_service.u;
   s_svcs[0].characteristics = s_chrs;
+  s_svcs[1].type = BLE_GATT_SVC_TYPE_PRIMARY;
+  s_svcs[1].uuid = &s_uuid_dis.u;
+  s_svcs[1].characteristics = s_dis_chrs;
+  s_svcs[2].type = BLE_GATT_SVC_TYPE_PRIMARY;
+  s_svcs[2].uuid = &s_uuid_bas.u;
+  s_svcs[2].characteristics = s_bas_chrs;
+  // s_svcs[3] stays zero: terminator
 }
 
 // ---------------------------------------------------------------- GAP
@@ -145,6 +190,12 @@ int start_advertising() {
   fields.uuids16 = &svc;
   fields.num_uuids16 = 1;
   fields.uuids16_is_complete = 1;
+  // The name goes into the advertising packet itself: the Bluetooth list of
+  // a phone does not always wait for the scan response.
+  const size_t name_len = std::strlen(s_name);
+  fields.name = reinterpret_cast<const uint8_t*>(s_name);
+  fields.name_len = static_cast<uint8_t>(name_len > kMaxAdvName ? kMaxAdvName : name_len);
+  fields.name_is_complete = name_len <= kMaxAdvName ? 1 : 0;
   int rc = ble_gap_adv_set_fields(&fields);
   if (rc != 0) return rc;
 
@@ -194,14 +245,17 @@ void on_encrypted(uint16_t conn) {
 int gap_event(ble_gap_event* ev, void*) {
   switch (ev->type) {
     case BLE_GAP_EVENT_CONNECT:
+      ESP_LOGI(TAG, "connect, status %d", ev->connect.status);
       if (ev->connect.status == 0) {
         s_conn = ev->connect.conn_handle;
-        ble_gap_security_initiate(s_conn);
+        const int rc = ble_gap_security_initiate(s_conn);
+        if (rc != 0) ESP_LOGW(TAG, "security request failed: %d", rc);
       } else if (s_active) {
         start_advertising();
       }
       return 0;
     case BLE_GAP_EVENT_DISCONNECT:
+      ESP_LOGI(TAG, "disconnect, reason 0x%x", ev->disconnect.reason);
       s_conn = BLE_HS_CONN_HANDLE_NONE;
       if (s_done) {
         ble_store_util_delete_peer(&s_peer);
@@ -210,6 +264,7 @@ int gap_event(ble_gap_event* ev, void*) {
       }
       return 0;
     case BLE_GAP_EVENT_ENC_CHANGE:
+      ESP_LOGI(TAG, "encryption change, status %d", ev->enc_change.status);
       if (ev->enc_change.status == 0) on_encrypted(ev->enc_change.conn_handle);
       return 0;
     case BLE_GAP_EVENT_REPEAT_PAIRING: {

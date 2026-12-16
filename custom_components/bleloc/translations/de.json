@@ -123,5 +123,10 @@
         "name": "Online"
       }
     }
+  },
+  "exceptions": {
+    "identify_failed": {
+      "message": "Der Knoten konnte nicht blinken: {error}"
+    }
   }
 }

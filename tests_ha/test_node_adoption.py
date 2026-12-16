@@ -347,3 +347,19 @@ async def test_invalid_node_discovery(hass: HomeAssistant, fake_node: FakeNode) 
 def test_is_loopback(host: str, expected: bool) -> None:
     """Loopback hosts are replaced by the source address for the node."""
     assert _is_loopback(host) is expected
+
+
+async def test_server_refuses_connected_node(
+    hass: HomeAssistant, fake_server: FakeBleLocServer, fake_node: FakeNode
+) -> None:
+    """HTTP 409 from the server: the node is connected, nothing is sent to it."""
+    entry = await _add_server(hass, fake_server)
+    fake_server.adopt_status = 409
+    result = await _to_adopt_form(hass, _node_info(fake_node))
+    result = await hass.config_entries.flow.async_configure(
+        result["flow_id"], {"admin_password": PASSWORD}
+    )
+    assert result["type"] is FlowResultType.ABORT
+    assert result["reason"] == "already_adopted"
+    assert fake_node.requests == []
+    assert "node_admin_password" not in entry.data

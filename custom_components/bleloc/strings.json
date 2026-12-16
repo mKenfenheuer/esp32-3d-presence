@@ -123,5 +123,10 @@
         "name": "Online"
       }
     }
+  },
+  "exceptions": {
+    "identify_failed": {
+      "message": "The node could not identify itself: {error}"
+    }
   }
 }
