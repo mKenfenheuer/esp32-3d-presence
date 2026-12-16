@@ -23,6 +23,20 @@ The WebSocket endpoint accepts the same header. Clients that cannot set headers 
 | GET | `/api/v1/rooms` | `Room[]` |
 | GET | `/api/v1/nodes` | `Node[]` |
 | GET | `/api/v1/devices/{id}/history?from=<iso>&to=<iso>` | `HistoryEntry[]` |
+| POST | `/api/v1/nodes/{id}/adopt` | `AdoptResult` |
+
+### Adopt a node
+
+`POST /api/v1/nodes/{id}/adopt` registers a node and returns its key, so a client can provision the node (the Home Assistant integration uses it, see *Discovery*). The id is the node's base MAC as 12 hex characters, with or without colons. The JSON body is optional:
+
+```json
+{"name": "Küche Ost"}   // optional, at most 32 characters
+```
+
+- If the node is unknown, the server creates it with a new key, as *Nodes → Add* in the web UI does.
+- If the node exists, the server replaces its key. The node can no longer connect with the old key. A non-empty `name` replaces the stored name; otherwise the name stays.
+
+An invalid id or name gets HTTP 400 with `{"error": "..."}`. API keys have no scopes, so every API key may adopt nodes and read their keys.
 
 ## WebSocket
 
@@ -88,6 +102,14 @@ All timestamps are ISO 8601 in UTC. Coordinates are metres in the floor plan coo
 
 // HistoryEntry
 {"device_id": "phone-max", "room_id": "kueche", "floor_id": "eg", "from": "...", "to": "..."}
+
+// AdoptResult
+{
+  "id": "240ac4123456",           // normalised node id
+  "key": "9f86d0...",             // 64 lowercase hex characters (32-byte key)
+  "created": true,                 // false if an existing node got a new key
+  "udp_port": 47900                // UDP port of the server for the node
+}
 ```
 
 ## Discovery
@@ -95,3 +117,7 @@ All timestamps are ISO 8601 in UTC. Coordinates are metres in the floor plan coo
 **Zeroconf:** the server announces `_bleloc._tcp.local.` with TXT `id` and `version`. The integration offers a config flow and asks only for the API key.
 
 **Home Assistant app:** inside the app the server creates an API key for Home Assistant on first start and announces itself through the Supervisor discovery API as service `bleloc` with `{"host": "127.0.0.1", "port": 8080, "api_key": "...", "id": "..."}`. The integration then needs a single confirmation.
+
+**Nodes without Wi-Fi:** an unprovisioned node advertises over Bluetooth the Improv Wi-Fi service UUID `00467768-6228-2272-4663-277478268000` and manufacturer data with company id `0xFFFF` followed by the 6-byte node id. The integration sends Wi-Fi settings over Improv and then adopts the node as described next.
+
+**Nodes:** a node without a key announces `_bleloc-node._tcp.local.` on port 80 with TXT `id` (12 lowercase hex characters), `adopted` (`0` or `1`), `board`, `fw` and `name`. Home Assistant offers nodes with `adopted=0` for adoption. On confirmation the integration calls `POST /api/v1/nodes/{id}/adopt` and sends the key and the server address to the node with `POST http://<node>/api/adopt` (form fields `key`, `server_host`, `server_port`, `name`, `admin`). The node restarts and connects to the server.

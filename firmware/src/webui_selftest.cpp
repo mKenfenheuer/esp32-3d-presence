@@ -75,7 +75,7 @@ Response request(const char* path, const char* body = nullptr, const char* cooki
 int s_failures = 0;
 // Survives the software restarts, so the test runs once per power-up.
 RTC_NOINIT_ATTR uint32_t s_done_marker;
-constexpr uint32_t kDoneMagic = 0x5E1F7E57;
+constexpr uint32_t kDoneMagic = 0x5E1F7E58;
 
 void check(bool ok, const char* what) {
   if (ok) {
@@ -117,6 +117,13 @@ void stage_unprovisioned() {
   r = request("/settings", "ssid=net&key=1234&admin=selftest-pass&admin2=selftest-pass");
   check(has(r, "64 hex characters"), "short node key is rejected");
 
+  r = request("/api/adopt", "key=1234");
+  check(r.status == 400 && has(r, "64 hex"), "adopt rejects a short key");
+  r = request("/api/adopt", "key=00", nullptr, "http://evil.example");
+  check(r.status == 403, "adopt rejects cross-site posts");
+  r = request("/api/adopt", "key=000102030405060708090a0b0c0d0e0f101112131415161718191a1b1c1d1e1f&admin=short");
+  check(r.status == 400 && has(r, "8 to 63"), "adopt rejects a short admin password");
+
   body = std::string(kSettings) + "&admin=" + kAdmin + "&admin2=" + kAdmin;
   r = request("/settings", body.c_str());
   check(r.status == 200 && has(r, "Saved") && has(r, kTestSsid), "valid settings are saved");
@@ -131,6 +138,8 @@ void stage_provisioned(const Provisioning& prov) {
   check(r.status == 200 && has(r, "Admin password") && !has(r, "name=ssid"), "root shows the login page");
   r = request("/settings", "ssid=evil");
   check(r.status == 403, "settings POST without login is rejected");
+  r = request("/api/adopt", "key=000102030405060708090a0b0c0d0e0f101112131415161718191a1b1c1d1e1f");
+  check(r.status == 403 && has(r, "already adopted"), "adopted node refuses a second adoption");
   r = request("/login", "password=wrong-password");
   check(has(r, "Wrong password") && r.cookie.empty(), "wrong password is rejected");
   r = request("/login", "password=selftest-pass");

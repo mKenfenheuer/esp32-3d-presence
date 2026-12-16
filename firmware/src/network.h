@@ -50,6 +50,11 @@ struct ScanResult {
 // Returns the number of results or -1 if the radio is busy.
 int scan(ScanResult* out, size_t cap);
 
+// Applies WLAN credentials at runtime (Improv) and waits for an IP address.
+// On failure the station is unconfigured again. Does not persist anything.
+// last_reason receives the disconnect reason of the failed attempt.
+bool provision_wifi(const char* ssid, const char* password, uint32_t timeout_ms, uint8_t* last_reason);
+
 // True if the request arrived on the hotspot interface (captive portal redirect).
 bool is_ap_address(uint32_t local_ipv4_network_order);
 

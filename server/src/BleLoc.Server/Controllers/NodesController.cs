@@ -25,7 +25,7 @@ public sealed class NodeForm
 
 public sealed record PositionRequest(string Id, string FloorId, double X, double Y);
 
-public sealed class NodesController(AppDbContext db, NodeRuntime runtime, UdpTransport udp, SiteModelProvider site, LiveState live) : UiController
+public sealed class NodesController(AppDbContext db, NodeRuntime runtime, UdpTransport udp, SiteModelProvider site, LiveState live, NodeProvisioningService provisioning) : UiController
 {
     public async Task<IActionResult> Index(CancellationToken ct)
     {
@@ -53,15 +53,8 @@ public sealed class NodesController(AppDbContext db, NodeRuntime runtime, UdpTra
             FlashError("Dieser Knoten existiert bereits.");
             return RedirectToAction(nameof(Index));
         }
-        var secret = FrameCodec.NewKey();
-        var nextMinor = (await db.Nodes.Select(n => (int?)n.BeaconMinor).MaxAsync(ct) ?? 0) + 1;
-        db.Nodes.Add(new Data.Node { Id = key, Name = (name ?? "").Trim(), Key = secret, BeaconMajor = 1, BeaconMinor = nextMinor });
-        await db.SaveChangesAsync(ct);
-        runtime.Pending.TryRemove(key, out _);
-        live.NodeNames[key] = string.IsNullOrWhiteSpace(name) ? key : name.Trim();
-        await udp.ReloadKeysAsync(ct);
-        site.Invalidate();
-        TempData["NodeKey"] = Hex.Lower(secret);
+        var node = await provisioning.CreateAsync(nodeId, name, ct);
+        TempData["NodeKey"] = Hex.Lower(node.Key);
         return RedirectToAction(nameof(Key), new { id = key });
     }
 
@@ -76,14 +69,8 @@ public sealed class NodesController(AppDbContext db, NodeRuntime runtime, UdpTra
     [HttpPost]
     public async Task<IActionResult> RegenerateKey(string id, CancellationToken ct)
     {
-        var node = await db.Nodes.FindAsync([id], ct);
+        var node = await provisioning.RotateKeyAsync(id, ct);
         if (node is null) return NotFound();
-        node.Key = FrameCodec.NewKey();
-        node.LastBootCount = 0;
-        node.LastSequence = 0;
-        await db.SaveChangesAsync(ct);
-        runtime.Nodes.TryRemove(id, out _);
-        await udp.ReloadKeysAsync(ct);
         TempData["NodeKey"] = Hex.Lower(node.Key);
         return RedirectToAction(nameof(Key), new { id });
     }

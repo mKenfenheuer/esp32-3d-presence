@@ -36,6 +36,17 @@ shasum -a 256 .pio/build/nanoc6/firmware.bin
 
 ## First setup
 
+**With Home Assistant (recommended):** the BLE-Loc app and integration must be installed.
+
+1. Flash the node and power it. Without WLAN credentials it advertises itself via Bluetooth.
+2. Home Assistant finds it through a Bluetooth adapter or an ESPHome Bluetooth proxy and shows *BLE-Loc node XXXXXX* under *Settings → Devices & services → Discovered*, also in the Companion app.
+3. Confirm, choose the WLAN and enter its password (and, for the first node, an admin password for the node's web page). Home Assistant sends the WLAN credentials via Bluetooth, gets the node's address back, has the server create the node key and hands key and server address to the node.
+4. The node restarts and appears under *Nodes* in the BLE-Loc web UI. Place it in the floor plan.
+
+Home Assistant also finds nodes that already have WLAN credentials but no key, via mDNS (`_bleloc-node._tcp`, TXT `adopted=0`). Technically the Bluetooth part is the open Improv Wi-Fi BLE protocol; the node leaves out the Improv service data, so Home Assistant shows it as a BLE-Loc node and not as a generic Improv device.
+
+**Without Home Assistant, via the hotspot:**
+
 1. Add the node in the server web UI under *Nodes*. The server shows a 64-character node key. The node id is the base MAC address of the ESP32; it appears on the node's web page and in the serial log (`BLE-Loc node 0.1.0 on m5stack-nanoc6, id 240ac4123456`).
 2. Power the node. Without setup data it opens the open WLAN hotspot `BLE-Loc-XXXXXX` (last three bytes of the node id).
 3. Connect a phone or laptop to the hotspot. The setup page opens automatically; otherwise open `http://192.168.4.1/`.
@@ -62,6 +73,8 @@ Every node serves a web page on port 80, in the LAN at `http://bleloc-xxxxxx.loc
 | Hotspot password | WPA2, 8 to 63 characters; follows the admin password until it gets its own value |
 
 Saving restarts the node. Once an admin password exists, every page needs a login. The session cookie expires after 30 minutes without a request; after 5 wrong passwords the login locks for 30 seconds. Form posts from other sites are rejected (`Origin` check, `SameSite=Strict` cookie). The page also offers *Restart* and *Factory reset*.
+
+`POST /api/adopt` (form fields `key`, `server_host`, `server_port`, `name`, `admin`) hands the node key to a node that has neither a key nor an admin password; Home Assistant uses it after the discovery. Afterwards the endpoint answers 403.
 
 For scripts, `GET /api/status` returns the status as JSON and `GET /api/scan` the nearby networks. With an admin password, log in first: `curl -c jar -d password=... http://bleloc-xxxxxx.local/login`, then `curl -b jar http://bleloc-xxxxxx.local/api/status`.
 
@@ -107,7 +120,7 @@ The protocol core in [lib/bleloc_core](lib/bleloc_core) has no ESP-IDF dependenc
 pio test -e native
 ```
 
-The tests cover SHA-256, PBKDF2-HMAC-SHA256 (RFC 7914 vectors), form, cookie and host parsing of the web UI, HMAC-SHA256 (RFC 4231) and AES-128 (FIPS 197), the address resolution function `ah` with the Bluetooth specification sample, the frame and config hash test vectors from [docs/protocol.md](../docs/protocol.md), device id derivation for iBeacon, Find My, public, static and private addresses, the retry schedule, replay protection and the size limits of a `MEASUREMENTS` frame. The host build uses a portable crypto implementation ([crypto_portable.cpp](lib/bleloc_core/src/crypto_portable.cpp)); the firmware uses mbedtls with hardware acceleration ([crypto_mbedtls.cpp](src/crypto_mbedtls.cpp)).
+The tests cover SHA-256, Improv packet framing, PBKDF2-HMAC-SHA256 (RFC 7914 vectors), form, cookie and host parsing of the web UI, HMAC-SHA256 (RFC 4231) and AES-128 (FIPS 197), the address resolution function `ah` with the Bluetooth specification sample, the frame and config hash test vectors from [docs/protocol.md](../docs/protocol.md), device id derivation for iBeacon, Find My, public, static and private addresses, the retry schedule, replay protection and the size limits of a `MEASUREMENTS` frame. The host build uses a portable crypto implementation ([crypto_portable.cpp](lib/bleloc_core/src/crypto_portable.cpp)); the firmware uses mbedtls with hardware acceleration ([crypto_mbedtls.cpp](src/crypto_mbedtls.cpp)).
 
 ### Web UI self-test on a node
 
@@ -125,7 +138,8 @@ pio run -e nanoc6 -t upload         # flash the normal firmware afterwards
 | --- | --- |
 | [src/main.cpp](src/main.cpp) | start-up, factory reset |
 | [src/network.cpp](src/network.cpp) | WLAN with reconnect, Ethernet for the ESP32-POE, fallback hotspot, captive DNS, mDNS |
-| [src/webui.cpp](src/webui.cpp) | web UI: status, settings, login, captive portal redirect |
+| [src/webui.cpp](src/webui.cpp) | web UI: status, settings, login, adoption endpoint, captive portal redirect, mDNS node announcement |
+| [src/improv_ble.cpp](src/improv_ble.cpp) | BLE setup (Improv Wi-Fi protocol) for nodes without WLAN credentials |
 | [src/webui_selftest.cpp](src/webui_selftest.cpp) | on-device test of the web UI (development builds only, see below) |
 | [src/ble_scanner.cpp](src/ble_scanner.cpp) | NimBLE host, passive scan, calibration iBeacon |
 | [src/enroll.cpp](src/enroll.cpp) | HID-over-GATT peripheral for IRK enrollment |
@@ -136,7 +150,7 @@ pio run -e nanoc6 -t upload         # flash the normal firmware afterwards
 
 ## Known limits
 
-- The firmware builds for all four boards. On a NanoC6, the hotspot, web UI, login, settings storage, WLAN scan and fallback hotspot passed the self-test. Joining the hotspot from a phone, radio behaviour with a real server, enrollment with iOS and Android, Ethernet and OTA still need a test on real hardware.
+- The firmware builds for all four boards. On a NanoC6, the hotspot, web UI, login, settings storage, WLAN scan and fallback hotspot passed the self-test, and the BLE setup passed a test with a Bluetooth client on a Mac (discovery, device info, identify, WLAN scan, rejected packets, failed WLAN connection). Joining the hotspot from a phone, radio behaviour with a real server, enrollment with iOS and Android, Ethernet and OTA still need a test on real hardware.
 - WLAN and Bluetooth share one antenna. While the node transmits, it misses advertisements. The `esp32poe` board avoids this with Ethernet.
 
 ## License

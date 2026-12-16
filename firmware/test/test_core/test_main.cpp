@@ -10,6 +10,7 @@
 #include "device_id.h"
 #include "frame.h"
 #include "hex.h"
+#include "improv.h"
 #include "irk.h"
 #include "pb_decode.h"
 #include "pb_encode.h"
@@ -469,6 +470,47 @@ void test_parse_host_port() {
   TEST_ASSERT_FALSE(parse_host_port("a-very-long-hostname.example", host, sizeof(host), &port, 47900));
 }
 
+void test_improv_wifi_rpc() {
+  // [cmd 1, len 10, 4 "Home", 4 "pass", checksum]
+  uint8_t pkt[] = {0x01, 0x0A, 0x04, 'H', 'o', 'm', 'e', 0x04, 'p', 'a', 's', 's', 0x00};
+  uint32_t sum = 0;
+  for (size_t i = 0; i + 1 < sizeof(pkt); ++i) sum += pkt[i];
+  pkt[sizeof(pkt) - 1] = uint8_t(sum);
+  improv::RpcBuffer buf;
+  // Split over two writes like a client with a small MTU.
+  TEST_ASSERT_EQUAL(int(improv::RpcBuffer::Result::Incomplete), int(buf.add(pkt, 5)));
+  TEST_ASSERT_EQUAL(int(improv::RpcBuffer::Result::Complete), int(buf.add(pkt + 5, sizeof(pkt) - 5)));
+  TEST_ASSERT_EQUAL(improv::kWifiSettings, buf.command());
+  char ssid[33], pass[65];
+  TEST_ASSERT_TRUE(improv::parse_wifi_settings(buf.data(), buf.data_len(), ssid, sizeof(ssid), pass, sizeof(pass)));
+  TEST_ASSERT_EQUAL_STRING("Home", ssid);
+  TEST_ASSERT_EQUAL_STRING("pass", pass);
+
+  pkt[sizeof(pkt) - 1] ^= 0xFF;
+  TEST_ASSERT_EQUAL(int(improv::RpcBuffer::Result::Invalid), int(buf.add(pkt, sizeof(pkt))));
+  // Open network: empty password.
+  const uint8_t open[] = {0x02, 'A', 'B', 0x00};
+  TEST_ASSERT_TRUE(improv::parse_wifi_settings(open, sizeof(open), ssid, sizeof(ssid), pass, sizeof(pass)));
+  TEST_ASSERT_EQUAL_STRING("", pass);
+  const uint8_t bad[] = {0x05, 'A', 'B', 0x00};
+  TEST_ASSERT_FALSE(improv::parse_wifi_settings(bad, sizeof(bad), ssid, sizeof(ssid), pass, sizeof(pass)));
+}
+
+void test_improv_result() {
+  const char* strings[] = {"BLE-Loc", "0.1.0"};
+  uint8_t out[32];
+  const size_t n = improv::build_result(improv::kDeviceInfo, strings, 2, out, sizeof(out));
+  TEST_ASSERT_EQUAL(2 + 1 + 7 + 1 + 5 + 1, n);
+  assert_hex("030e07424c452d4c6f6305302e312e30", out, n - 1);
+  uint32_t sum = 0;
+  for (size_t i = 0; i + 1 < n; ++i) sum += out[i];
+  TEST_ASSERT_EQUAL_HEX8(uint8_t(sum), out[n - 1]);
+  const size_t empty = improv::build_result(improv::kWifiSettings, nullptr, 0, out, sizeof(out));
+  TEST_ASSERT_EQUAL(3, empty);
+  TEST_ASSERT_EQUAL_HEX8(0x01, out[2]);
+  TEST_ASSERT_EQUAL(0, improv::build_result(improv::kDeviceInfo, strings, 2, out, 10));
+}
+
 int main(int, char**) {
   UNITY_BEGIN();
   RUN_TEST(test_sha256_abc);
@@ -504,5 +546,7 @@ int main(int, char**) {
   RUN_TEST(test_cookie_value);
   RUN_TEST(test_escaping);
   RUN_TEST(test_parse_host_port);
+  RUN_TEST(test_improv_wifi_rpc);
+  RUN_TEST(test_improv_result);
   return UNITY_END();
 }

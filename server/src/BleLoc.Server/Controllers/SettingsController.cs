@@ -114,7 +114,7 @@ public sealed class SettingsController(
     [HttpPost]
     public async Task<IActionResult> AddUser(string userName, string password)
     {
-        var result = await users.CreateAsync(new IdentityUser(userName?.Trim()), password ?? "");
+        var result = await users.CreateAsync(new IdentityUser(userName?.Trim() ?? ""), password ?? "");
         if (result.Succeeded) Flash($"Benutzer „{userName}“ angelegt.");
         else FlashError(string.Join(" ", result.Errors.Select(e => e.Description)));
         return RedirectToAction(nameof(Index));

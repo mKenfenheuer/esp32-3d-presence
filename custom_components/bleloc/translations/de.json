@@ -33,19 +33,73 @@
         "data": {
           "api_key": "API-Schlüssel"
         }
+      },
+      "node_confirm": {
+        "title": "BLE-Loc-Knoten übernehmen",
+        "description": "Home Assistant hat den BLE-Loc-Knoten {node_id} gefunden ({details}). Wähle den BLE-Loc-Server, an den der Knoten meldet.",
+        "data": {
+          "server": "BLE-Loc-Server"
+        },
+        "data_description": {
+          "server": "Server, an den der Knoten meldet."
+        }
+      },
+      "node_adopt": {
+        "title": "BLE-Loc-Knoten übernehmen",
+        "description": "Home Assistant hat den BLE-Loc-Knoten {node_id} gefunden ({details}). Er wird beim BLE-Loc-Server {server} angemeldet.",
+        "data": {
+          "name": "Name",
+          "admin_password": "Admin-Passwort der Knoten"
+        },
+        "data_description": {
+          "name": "Optional, höchstens 32 Zeichen. Der Name lässt sich später in der BLE-Loc-Weboberfläche ändern.",
+          "admin_password": "Schützt die Weboberfläche des Knotens, 8 bis 63 Zeichen. Home Assistant speichert es und verwendet es für alle weiteren Knoten dieses Servers."
+        }
+      },
+      "node_wifi": {
+        "title": "BLE-Loc-Knoten einrichten",
+        "description": "Home Assistant hat den BLE-Loc-Knoten {node_id} über Bluetooth gefunden. Home Assistant sendet ihm die WLAN-Daten und meldet ihn beim BLE-Loc-Server {server} an.",
+        "data": {
+          "wifi_ssid": "WLAN (SSID)",
+          "wifi_password": "WLAN-Passwort",
+          "name": "Name",
+          "admin_password": "Admin-Passwort der Knoten"
+        },
+        "data_description": {
+          "wifi_ssid": "2,4-GHz-Netz, in das sich der Knoten einbucht. Home Assistant schlägt das zuletzt verwendete Netz für den nächsten Knoten vor.",
+          "wifi_password": "Für ein offenes Netz leer lassen.",
+          "name": "Optional, höchstens 32 Zeichen. Der Name lässt sich später in der BLE-Loc-Weboberfläche ändern.",
+          "admin_password": "Schützt die Weboberfläche des Knotens, 8 bis 63 Zeichen. Home Assistant speichert es und verwendet es für alle weiteren Knoten dieses Servers."
+        }
       }
+    },
+    "progress": {
+      "provisioning": "Home Assistant sendet die WLAN-Daten über Bluetooth an den BLE-Loc-Knoten und meldet ihn beim Server an. Das dauert bis zu einer Minute."
     },
     "error": {
       "cannot_connect": "Verbindung zum BLE-Loc-Server fehlgeschlagen.",
       "invalid_auth": "Der Server hat den API-Schlüssel abgelehnt.",
-      "unknown": "Unerwarteter Fehler."
+      "unknown": "Unerwarteter Fehler.",
+      "node_error": "Der Knoten hat die Übernahme nicht angenommen: {error}",
+      "invalid_password": "Das Passwort braucht 8 bis 63 Zeichen.",
+      "name_too_long": "Der Name ist auf 32 Zeichen begrenzt.",
+      "no_server": "Wähle einen eingerichteten BLE-Loc-Server.",
+      "wifi_unable_to_connect": "Der Knoten konnte sich nicht mit dem WLAN verbinden. Prüfe Netzname und Passwort; der Knoten unterstützt nur 2,4 GHz.",
+      "ble_error": "Die Bluetooth-Verbindung zum Knoten ist fehlgeschlagen: {error}. Bringe den Knoten näher an Home Assistant oder einen Bluetooth-Proxy und versuche es erneut.",
+      "invalid_ssid": "Gib einen Netznamen mit höchstens 32 Bytes ein.",
+      "invalid_wifi_password": "Ein WLAN-Passwort braucht 8 bis 63 Zeichen; für ein offenes Netz leer lassen."
     },
     "abort": {
       "already_configured": "Dieser BLE-Loc-Server ist bereits eingerichtet.",
       "already_in_progress": "Die Einrichtung dieses Servers läuft bereits.",
       "invalid_discovery": "Die Daten der Erkennung sind unvollständig.",
       "reauth_successful": "Der API-Schlüssel wurde aktualisiert.",
-      "wrong_server": "Die Adresse gehört zu einem anderen BLE-Loc-Server."
+      "wrong_server": "Die Adresse gehört zu einem anderen BLE-Loc-Server.",
+      "no_server": "In Home Assistant ist kein BLE-Loc-Server eingerichtet. Installiere zuerst die BLE-Loc-App (oder betreibe einen eigenen BLE-Loc-Server) und füge die BLE-Loc-Integration hinzu. Home Assistant bietet den Knoten nach seinem Neustart erneut an.",
+      "already_adopted": "Der Knoten hat bereits einen Schlüssel oder ein Admin-Passwort. Setze ihn in seiner Weboberfläche mit „Factory reset“ zurück, um ihn aus Home Assistant zu übernehmen.",
+      "node_adopted": "Der Knoten hat seinen Schlüssel erhalten und startet neu. Er erscheint innerhalb einer Minute beim BLE-Loc-Server {server}.",
+      "not_supported": "Das Bluetooth-Gerät ist kein BLE-Loc-Knoten.",
+      "unknown": "Unerwarteter Fehler."
     }
   },
   "entity": {

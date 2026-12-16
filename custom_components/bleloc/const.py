@@ -10,6 +10,21 @@ DEFAULT_PORT: Final = 8080
 DEFAULT_NAME: Final = "BLE-Loc"
 
 CONF_SERVER_ID: Final = "server_id"
+# Admin password of the node web UI, set on every node adopted through this entry.
+CONF_NODE_ADMIN_PASSWORD: Final = "node_admin_password"
+
+# Wi-Fi settings last sent to a node over Bluetooth, offered again for the next node.
+CONF_WIFI_SSID: Final = "wifi_ssid"
+CONF_WIFI_PASSWORD: Final = "wifi_password"
+
+NODE_SERVICE_TYPE: Final = "_bleloc-node._tcp.local."
+NODE_HTTP_PORT: Final = 80
+NODE_UDP_PORT: Final = 47900
+# Unprovisioned nodes advertise company id 0xFFFF followed by the 6-byte node id.
+BLE_MANUFACTURER_ID: Final = 0xFFFF
+NODE_NAME_MAX: Final = 32
+NODE_PASSWORD_MIN: Final = 8
+NODE_PASSWORD_MAX: Final = 63
 
 API_PREFIX: Final = "/api/v1"
 

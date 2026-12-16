@@ -3,10 +3,13 @@ using System.Net.WebSockets;
 using System.Text;
 using System.Text.Json;
 using System.Threading.Channels;
+using BleLoc.Protocol;
 using BleLoc.Server.Data;
 using BleLoc.Server.Infrastructure;
 using BleLoc.Server.Services;
+using BleLoc.Server.Transport;
 using Microsoft.EntityFrameworkCore;
+using Microsoft.Extensions.Options;
 
 namespace BleLoc.Server.Api;
 
@@ -34,10 +37,37 @@ public static class ApiEndpoints
                 .ToListAsync(ct);
             return Json(stays);
         });
+        api.MapPost("/nodes/{id}/adopt", AdoptNodeAsync);
         api.Map("/ws", HandleWebSocketAsync);
     }
 
     private static IResult Json(object value) => Results.Json(value, LiveState.Json);
+
+    private static IResult Error(string message, int status = StatusCodes.Status400BadRequest)
+        => Results.Json(new { error = message }, LiveState.Json, statusCode: status);
+
+    /// <summary>Creates the node or rotates its key and returns the key for provisioning.</summary>
+    private static async Task<IResult> AdoptNodeAsync(string id, HttpRequest request, NodeProvisioningService provisioning,
+        UdpTransport udp, IOptions<BleLocOptions> options, CancellationToken ct)
+    {
+        if (!NodeId.TryParse(id, out var nodeId)) return Error("The node id consists of 12 hex characters (base MAC).");
+
+        // The body is optional; read it by hand so an empty body passes with any content type.
+        AdoptRequest? body = null;
+        if (request.ContentLength != 0 && request.HasJsonContentType())
+        {
+            try { body = await request.ReadFromJsonAsync<AdoptRequest>(LiveState.Json, ct); }
+            catch (JsonException) { return Error("The request body is not valid JSON."); }
+        }
+        var name = body?.Name?.Trim();
+        if (name is { Length: > 32 }) return Error("The node name is limited to 32 characters.");
+        var (node, created) = await provisioning.AdoptAsync(nodeId, name, ct);
+        var udpPort = udp.BoundPort > 0 ? udp.BoundPort : options.Value.UdpPort;
+        return Json(new AdoptResponse(node.Id, Hex.Lower(node.Key), created, udpPort));
+    }
+
+    private sealed record AdoptRequest(string? Name);
+    private sealed record AdoptResponse(string Id, string Key, bool Created, int UdpPort);
 
     private static async Task HandleWebSocketAsync(HttpContext context, LiveState live, ILoggerFactory loggers)
     {

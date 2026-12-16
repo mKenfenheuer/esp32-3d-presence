@@ -37,6 +37,7 @@ using bleloc::json_escape;
 // All handlers run in the single HTTP server task, so this state needs no lock.
 Provisioning s_prov;
 char s_node_id[13];
+httpd_handle_t s_server = nullptr;
 
 struct Session {
   bool used = false;
@@ -254,7 +255,10 @@ std::string page_main(const char* error) {
   h += "</header>";
 
   if (error) h += std::string("<p class='msg err'>") + html_escape(error) + "</p>";
-  if (first_setup && !s_prov.complete())
+  if (first_setup && !s_prov.has_key && s_prov.has_wifi())
+    h += "<p class=msg>This node waits for Home Assistant: confirm the discovered BLE-Loc node there. "
+         "Without Home Assistant, enter the node key and an admin password below.</p>";
+  else if (first_setup && !s_prov.complete())
     h += "<p class=msg>First setup: add this node id in the BLE-Loc server to get its node key, then fill in "
          "the form and choose an admin password for this page.</p>";
   else if (first_setup)
@@ -555,6 +559,80 @@ esp_err_t handle_scan(httpd_req_t* req) {
   return send_json(req, j);
 }
 
+esp_err_t adopt_reply(httpd_req_t* req, const char* status, const char* error) {
+  httpd_resp_set_status(req, status);
+  if (!error) return send_json(req, "{\"ok\":true}");
+  return send_json(req, std::string("{\"ok\":false,\"error\":\"") + json_escape(error) + "\"}");
+}
+
+// Home Assistant hands over the node key and server address. Only an
+// unclaimed node (no key, no admin password) accepts it.
+esp_err_t handle_adopt(httpd_req_t* req) {
+  if (!same_origin(req)) return forbidden(req);
+  if (s_prov.has_key || s_prov.has_admin) return adopt_reply(req, "403 Forbidden", "already adopted");
+  char body[512];
+  if (!read_body(req, body, sizeof(body))) return adopt_reply(req, "400 Bad Request", "invalid request");
+
+  Provisioning p = s_prov;
+  char value[200];
+  form_value(body, "key", value, sizeof(value));
+  bleloc::trim(value);
+  if (!bleloc::parse_hex(value, p.key, sizeof(p.key)))
+    return adopt_reply(req, "400 Bad Request", "key must have 64 hex characters");
+  p.has_key = true;
+
+  char host[80];
+  char port[8];
+  form_value(body, "server_host", host, sizeof(host));
+  form_value(body, "server_port", port, sizeof(port));
+  bleloc::trim(host);
+  bleloc::trim(port);
+  const long port_value = port[0] ? std::strtol(port, nullptr, 10) : bleloc::kDefaultPort;
+  if (port_value < 1 || port_value > 65535) return adopt_reply(req, "400 Bad Request", "invalid server_port");
+  std::string host_port = std::string(host) + (host[0] ? ":" + std::to_string(port_value) : "");
+  if (host[0] && !bleloc::parse_host_port(host_port.c_str(), p.server_host, sizeof(p.server_host), &p.server_port,
+                                          bleloc::kDefaultPort))
+    return adopt_reply(req, "400 Bad Request", "invalid server_host");
+  if (!host[0]) {
+    p.server_host[0] = 0;
+    p.server_port = uint16_t(port_value);
+  }
+
+  form_value(body, "name", value, sizeof(value));
+  bleloc::trim(value);
+  if (std::strlen(value) > 32) return adopt_reply(req, "400 Bad Request", "name too long");
+  if (value[0]) copy_str(p.name, sizeof(p.name), value);
+
+  form_value(body, "admin", value, sizeof(value));
+  if (value[0]) {
+    if (std::strlen(value) < 8 || std::strlen(value) > 63)
+      return adopt_reply(req, "400 Bad Request", "admin password needs 8 to 63 characters");
+    if (!p.ap_password[0]) copy_str(p.ap_password, sizeof(p.ap_password), value);
+    p.set_admin_password(value);
+  }
+
+  if (config_store::save_provisioning(p) != ESP_OK) return adopt_reply(req, "500 Internal Server Error", "saving failed");
+  s_prov = p;
+  ESP_LOGI(TAG, "adopted, server %s:%u, restarting", p.server_host[0] ? p.server_host : "(mDNS)", p.server_port);
+  esp_err_t err = adopt_reply(req, "200 OK", nullptr);
+  schedule_restart();
+  return err;
+}
+
+void announce_node() {
+  mdns_service_remove("_bleloc-node", "_tcp");
+  // A node with an admin password refuses /api/adopt, so it does not offer itself.
+  const char* adopted = (s_prov.has_key || s_prov.has_admin) ? "1" : "0";
+  mdns_txt_item_t txt[] = {
+      {"id", s_node_id},
+      {"adopted", adopted},
+      {"board", BLELOC_BOARD},
+      {"fw", esp_app_get_description()->version},
+      {"name", s_prov.name},
+  };
+  mdns_service_add(nullptr, "_bleloc-node", "_tcp", 80, txt, sizeof(txt) / sizeof(txt[0]));
+}
+
 // Captive portal: phones probe fixed URLs (generate_204, hotspot-detect.html).
 // On the hotspot every unknown URL redirects to the setup page.
 esp_err_t handle_404(httpd_req_t* req, httpd_err_code_t) {
@@ -608,9 +686,18 @@ void start(const Provisioning& prov, const uint8_t node_id[6]) {
   add(server, "/factory-reset", HTTP_POST, handle_factory_reset);
   add(server, "/api/status", HTTP_GET, handle_status);
   add(server, "/api/scan", HTTP_GET, handle_scan);
+  add(server, "/api/adopt", HTTP_POST, handle_adopt);
   httpd_register_err_handler(server, HTTPD_404_NOT_FOUND, handle_404);
   mdns_service_add(nullptr, "_http", "_tcp", 80, nullptr, 0);
+  announce_node();
+  s_server = server;
   ESP_LOGI(TAG, "web UI on port 80 (%s)", prov.has_admin ? "login required" : "no admin password set");
+}
+
+void reload() {
+  if (!s_server) return;
+  httpd_queue_work(
+      s_server, [](void*) { config_store::load_provisioning(&s_prov); }, nullptr);
 }
 
 }  // namespace webui

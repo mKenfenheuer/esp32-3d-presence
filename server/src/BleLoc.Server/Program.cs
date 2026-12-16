@@ -104,6 +104,7 @@ public partial class Program
         builder.Services.AddSingleton<ApiKeyService>();
         builder.Services.AddSingleton<FirmwareService>();
         builder.Services.AddSingleton<CalibrationService>();
+        builder.Services.AddScoped<NodeProvisioningService>();
         builder.Services.AddSingleton<IMeasurementObserver>(sp => sp.GetRequiredService<CalibrationService>());
         AddHosted<DbWorkQueue>(builder.Services);
         AddHosted<UdpTransport>(builder.Services);

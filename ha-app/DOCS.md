@@ -7,8 +7,27 @@ BLE-Loc locates Bluetooth devices in the house per room and, with enough nodes, 
 1. Add the repository under **Settings → Apps → App store → ⋮ → Repositories** with the URL of this Git repository.
 2. Install **BLE-Loc** and start it.
 3. Open the web UI with **Open web UI** or from the sidebar entry **BLE-Loc**.
-4. Install the integration: in HACS add this repository as a custom repository of type *Integration* and install **BLE-Loc**, or copy `custom_components/bleloc` into the `custom_components` folder of the Home Assistant configuration. Restart Home Assistant.
+4. Install the integration: in the Marketplace (formerly HACS) add this repository as a custom repository of type *Integration* and install **BLE-Loc**, or copy `custom_components/bleloc` into the `custom_components` folder of the Home Assistant configuration. Restart Home Assistant.
 5. Home Assistant shows **BLE-Loc** under **Settings → Devices & services → Discovered**. Confirm it. The app provides host, port and API key itself, so no input is needed.
+
+## Adding nodes
+
+Home Assistant sets up and adopts new nodes, similar to Shelly devices. The BLE-Loc integration must be set up first. A new node without Wi-Fi advertises itself over Bluetooth; a node with Wi-Fi but without a key announces itself in the network.
+
+**With Bluetooth in Home Assistant** (a local adapter or a Bluetooth proxy near the node):
+
+1. Flash the firmware and power the node.
+2. Home Assistant shows **BLE-Loc node XXXXXX** under **Settings → Devices & services → Discovered**, where `XXXXXX` are the last six characters of the node id.
+3. Open it. With several BLE-Loc servers, choose one. Enter the Wi-Fi network and password, an optional name and, for the first node, an admin password for the web UI of the nodes.
+4. Home Assistant sends the Wi-Fi settings to the node over Bluetooth, waits until the node is in the network, registers it with the server and sends it key, server address and admin password. The node restarts and appears under **Knoten** in the web UI within a minute. Place it in the floor plan there.
+
+Home Assistant stores the admin password and the Wi-Fi settings in the server entry and offers them for the next node, so further nodes need only a confirmation. The node supports 2.4 GHz networks only.
+
+**Without Bluetooth in Home Assistant:** give the node Wi-Fi with an Improv Wi-Fi app on a phone near the node. The node then announces itself via mDNS, and Home Assistant shows **BLE-Loc node XXXXXX** as above. Open it and enter an optional name and, for the first node, the admin password.
+
+Home Assistant sends the key once over plain HTTP in the local network. Nodes that already have a key or an admin password reject the adoption; use **Factory reset** on the node's web page to adopt such a node again. To skip a node, choose **Ignore** on its discovery card.
+
+**Without Home Assistant:** join the node's setup hotspot `BLE-Loc-XXXXXX` and enter Wi-Fi data, the key from **Knoten → Add** in the web UI and an admin password on its web page.
 
 ## Network
 
@@ -16,6 +35,7 @@ The app uses the host network. This has two reasons:
 
 - The nodes send their measurements to **UDP port 47900** on the Home Assistant host. With a firewall between the IoT VLAN and Home Assistant, allow exactly this port from the nodes to the host.
 - The server announces itself via mDNS as `_bleloc._udp.local` (for the nodes) and `_bleloc._tcp.local` (for Home Assistant and browsers). mDNS does not cross VLAN borders without an mDNS reflector. In that case, enter the server address on the web page of each node (`http://bleloc-xxxxxx.local/`).
+- Unadopted nodes announce `_bleloc-node._tcp.local`. For the adoption, Home Assistant connects to **TCP port 80** of the node and sends it the address of the Home Assistant host as server address.
 
 The web UI is available through ingress without extra configuration. It also listens on **HTTP port 8080** of the host, which the integration and external clients use.
 
@@ -66,5 +86,7 @@ actions:
 ## Troubleshooting
 
 - **Node stays offline:** check that UDP 47900 reaches the Home Assistant host and that the node key matches the key shown in the web UI.
+- **Node not discovered:** a node without Wi-Fi needs a Bluetooth adapter or proxy within range of Home Assistant. A node with Wi-Fi must be in the same network as Home Assistant or behind an mDNS reflector. If you opened the discovery before setting up the integration, restart the node to be offered again.
+- **Node cannot join the Wi-Fi:** check network name and password; the node supports 2.4 GHz only. Home Assistant shows the form again for a correction.
 - **Integration not discovered:** check the app log for the line about the Supervisor discovery. Without it, add the integration manually with host `127.0.0.1`, port `8080` and an API key from the web UI.
 - **Entities unavailable:** the app is stopped or restarting. The integration reconnects automatically.

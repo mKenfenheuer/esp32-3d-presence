@@ -14,6 +14,7 @@
 #include "freertos/FreeRTOS.h"
 #include "freertos/queue.h"
 #include "freertos/task.h"
+#include "improv_ble.h"
 #include "led.h"
 #include "measurement.h"
 #include "network.h"
@@ -96,6 +97,8 @@ extern "C" void app_main(void) {
 
   if (!prov.complete()) {
     ESP_LOGW(TAG, "not provisioned: set it up at http://%s.local/ or via the hotspot", network::hostname());
+    // Without WLAN credentials, the Home Assistant Companion app can send them via Improv.
+    if (!BLELOC_ETHERNET && !prov.has_wifi()) improv_ble::start(node_id);
     return;
   }
 

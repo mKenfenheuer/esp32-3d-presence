@@ -44,7 +44,7 @@ std::atomic<uint32_t> s_up_since_ms{0};
 char s_hostname[24];
 char s_ap_ssid[33];
 char s_ap_password[64];
-bool s_uplink_configured = false;
+std::atomic<bool> s_uplink_configured{false};
 
 std::atomic<bool> s_ap_active{false};
 bool s_dns_started = false;
@@ -218,6 +218,18 @@ void on_wifi(void*, esp_event_base_t, int32_t id, void* data) {
   }
 }
 
+void configure_sta(const char* ssid, const char* password) {
+  copy_str(s_ssid, sizeof(s_ssid), ssid);
+  wifi_config_t wc = {};
+  copy_str(reinterpret_cast<char*>(wc.sta.ssid), sizeof(wc.sta.ssid), ssid);
+  copy_str(reinterpret_cast<char*>(wc.sta.password), sizeof(wc.sta.password), password);
+  wc.sta.threshold.authmode = password[0] ? WIFI_AUTH_WPA2_PSK : WIFI_AUTH_OPEN;
+  wc.sta.scan_method = WIFI_ALL_CHANNEL_SCAN;  // pick the strongest AP of a multi-AP network
+  wc.sta.sort_method = WIFI_CONNECT_AP_BY_SIGNAL;
+  wc.sta.pmf_cfg.capable = true;
+  ESP_ERROR_CHECK(esp_wifi_set_config(WIFI_IF_STA, &wc));
+}
+
 void maybe_connect(uint32_t now, uint8_t ap_clients) {
   if (s_connecting && now - s_connect_started_ms > kConnectTimeoutMs) s_connecting = false;
   if (!s_uplink_configured || !s_sta_started || s_connected || s_connecting || s_scanning) return;
@@ -242,16 +254,8 @@ esp_err_t start_wifi(const Provisioning& prov) {
   ESP_ERROR_CHECK(esp_wifi_set_storage(WIFI_STORAGE_RAM));
   ESP_ERROR_CHECK(esp_event_handler_register(WIFI_EVENT, ESP_EVENT_ANY_ID, on_wifi, nullptr));
 
-  copy_str(s_ssid, sizeof(s_ssid), prov.ssid);
-  wifi_config_t wc = {};
-  copy_str(reinterpret_cast<char*>(wc.sta.ssid), sizeof(wc.sta.ssid), prov.ssid);
-  copy_str(reinterpret_cast<char*>(wc.sta.password), sizeof(wc.sta.password), prov.password);
-  wc.sta.threshold.authmode = prov.password[0] ? WIFI_AUTH_WPA2_PSK : WIFI_AUTH_OPEN;
-  wc.sta.scan_method = WIFI_ALL_CHANNEL_SCAN;  // pick the strongest AP of a multi-AP network
-  wc.sta.sort_method = WIFI_CONNECT_AP_BY_SIGNAL;
-  wc.sta.pmf_cfg.capable = true;
   ESP_ERROR_CHECK(esp_wifi_set_mode(WIFI_MODE_STA));
-  ESP_ERROR_CHECK(esp_wifi_set_config(WIFI_IF_STA, &wc));
+  configure_sta(prov.ssid, prov.password);
   if (!s_uplink_configured) set_ap(true, now_ms());
   // Modem sleep is required while Bluetooth is active (coexistence).
   ESP_ERROR_CHECK(esp_wifi_start());
@@ -464,6 +468,37 @@ int scan(ScanResult* out, size_t cap) {
   }
   s_scanning = false;
   return count;
+#endif
+}
+
+bool provision_wifi(const char* ssid, const char* password, uint32_t timeout_ms, uint8_t* last_reason) {
+#if BLELOC_ETHERNET
+  (void)ssid;
+  (void)password;
+  (void)timeout_ms;
+  if (last_reason) *last_reason = 0;
+  return false;
+#else
+  if (s_connected || s_connecting) {
+    esp_wifi_disconnect();
+    vTaskDelay(pdMS_TO_TICKS(300));
+  }
+  configure_sta(ssid, password);
+  s_last_reason = 0;
+  s_backoff_ms = 1000;
+  s_next_connect_ms = now_ms();
+  s_connect_started_ms = now_ms() - kApClientRetryMs;  // connect now, even with hotspot clients
+  s_uplink_configured = true;
+  ESP_LOGI(TAG, "trying WLAN \"%s\" from Improv", ssid);
+  const bool ok = wait_up(pdMS_TO_TICKS(timeout_ms));
+  if (last_reason) *last_reason = s_last_reason;
+  if (!ok) {
+    s_uplink_configured = false;
+    esp_wifi_disconnect();
+    configure_sta("", "");
+    ESP_LOGW(TAG, "Improv: WLAN \"%s\" not reachable", ssid);
+  }
+  return ok;
 #endif
 }
 

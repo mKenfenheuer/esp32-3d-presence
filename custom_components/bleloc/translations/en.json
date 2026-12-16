@@ -33,19 +33,73 @@
         "data": {
           "api_key": "API key"
         }
+      },
+      "node_confirm": {
+        "title": "Adopt BLE-Loc node",
+        "description": "Home Assistant found the BLE-Loc node {node_id} ({details}). Choose the BLE-Loc server the node reports to.",
+        "data": {
+          "server": "BLE-Loc server"
+        },
+        "data_description": {
+          "server": "Server the node reports to."
+        }
+      },
+      "node_adopt": {
+        "title": "Adopt BLE-Loc node",
+        "description": "Home Assistant found the BLE-Loc node {node_id} ({details}). It joins the BLE-Loc server {server}.",
+        "data": {
+          "name": "Name",
+          "admin_password": "Node admin password"
+        },
+        "data_description": {
+          "name": "Optional, at most 32 characters. You can change it later in the BLE-Loc web UI.",
+          "admin_password": "Protects the web UI of the node, 8 to 63 characters. Home Assistant stores it and uses it for every further node of this server."
+        }
+      },
+      "node_wifi": {
+        "title": "Set up BLE-Loc node",
+        "description": "Home Assistant found the BLE-Loc node {node_id} via Bluetooth. Home Assistant sends it the Wi-Fi settings and adds it to the BLE-Loc server {server}.",
+        "data": {
+          "wifi_ssid": "Wi-Fi network (SSID)",
+          "wifi_password": "Wi-Fi password",
+          "name": "Name",
+          "admin_password": "Node admin password"
+        },
+        "data_description": {
+          "wifi_ssid": "2.4 GHz network the node joins. Home Assistant offers the last used network for the next node.",
+          "wifi_password": "Leave empty for an open network.",
+          "name": "Optional, at most 32 characters. You can change it later in the BLE-Loc web UI.",
+          "admin_password": "Protects the web UI of the node, 8 to 63 characters. Home Assistant stores it and uses it for every further node of this server."
+        }
       }
+    },
+    "progress": {
+      "provisioning": "Home Assistant sends the Wi-Fi settings to the BLE-Loc node over Bluetooth and adds it to the server. This takes up to a minute."
     },
     "error": {
       "cannot_connect": "Failed to connect to the BLE-Loc server.",
       "invalid_auth": "The server rejected the API key.",
-      "unknown": "Unexpected error."
+      "unknown": "Unexpected error.",
+      "node_error": "The node did not accept the adoption: {error}",
+      "invalid_password": "The password needs 8 to 63 characters.",
+      "name_too_long": "The name is limited to 32 characters.",
+      "no_server": "Select a configured BLE-Loc server.",
+      "wifi_unable_to_connect": "The node could not join the Wi-Fi network. Check the network name and password; the node supports 2.4 GHz only.",
+      "ble_error": "The Bluetooth connection to the node failed: {error}. Move the node closer to Home Assistant or a Bluetooth proxy and try again.",
+      "invalid_ssid": "Enter a network name with at most 32 bytes.",
+      "invalid_wifi_password": "A Wi-Fi password needs 8 to 63 characters, or leave it empty for an open network."
     },
     "abort": {
       "already_configured": "This BLE-Loc server is already configured.",
       "already_in_progress": "The setup of this server is already in progress.",
       "invalid_discovery": "The discovery data is incomplete.",
       "reauth_successful": "The API key was updated.",
-      "wrong_server": "The address belongs to a different BLE-Loc server."
+      "wrong_server": "The address belongs to a different BLE-Loc server.",
+      "no_server": "No BLE-Loc server is set up in Home Assistant. Install the BLE-Loc app (or run your own BLE-Loc server) and add the BLE-Loc integration first. Home Assistant offers the node again after it restarts.",
+      "already_adopted": "The node already has a key or an admin password. Use Factory reset in the web UI of the node to adopt it from Home Assistant.",
+      "node_adopted": "The node received its key and restarts. It appears under the BLE-Loc server {server} within a minute.",
+      "not_supported": "The Bluetooth device is not a BLE-Loc node.",
+      "unknown": "Unexpected error."
     }
   },
   "entity": {

@@ -102,10 +102,14 @@ class FakeBleLocServer:
         self.clients: list[web.WebSocketResponse] = []
         self.ws_connects = 0
         self.connected = asyncio.Event()
+        self.adopt_requests: list[tuple[str, dict[str, Any]]] = []
+        self.adopt_status = 200
+        self.adopted_keys: dict[str, str] = {}
         app = web.Application()
         app.router.add_get("/api/v1/info", self._info)
         app.router.add_get("/api/v1/state", self._state)
         app.router.add_get("/api/v1/ws", self._ws)
+        app.router.add_post("/api/v1/nodes/{id}/adopt", self._adopt)
         self.server = TestServer(app, host="127.0.0.1")
 
     @property
@@ -129,6 +133,21 @@ class FakeBleLocServer:
         if not self._authorized(request):
             return web.Response(status=401)
         return web.json_response(self.snapshot)
+
+    async def _adopt(self, request: web.Request) -> web.Response:
+        if not self._authorized(request):
+            return web.Response(status=401)
+        if self.adopt_status != 200:
+            return web.json_response({"error": "boom"}, status=self.adopt_status)
+        node_id = request.match_info["id"].replace(":", "").lower()
+        body = await request.json() if request.can_read_body else {}
+        self.adopt_requests.append((node_id, body))
+        created = node_id not in self.adopted_keys
+        key = f"{len(self.adopt_requests):02x}" * 32
+        self.adopted_keys[node_id] = key
+        return web.json_response(
+            {"id": node_id, "key": key, "created": created, "udp_port": 47900}
+        )
 
     async def _ws(self, request: web.Request) -> web.StreamResponse:
         if not self._authorized(request):
@@ -163,9 +182,46 @@ class FakeBleLocServer:
         self.clients.clear()
 
 
+class FakeNode:
+    """In-process stand-in for the HTTP adoption endpoint of an unadopted node."""
+
+    def __init__(self) -> None:
+        self.requests: list[dict[str, str]] = []
+        self.status = 200
+        self.error = ""
+        app = web.Application()
+        app.router.add_post("/api/adopt", self._adopt)
+        self.server = TestServer(app, host="127.0.0.1")
+
+    @property
+    def host(self) -> str:
+        return "127.0.0.1"
+
+    @property
+    def port(self) -> int:
+        assert self.server.port is not None
+        return self.server.port
+
+    async def _adopt(self, request: web.Request) -> web.Response:
+        if request.content_type != "application/x-www-form-urlencoded":
+            return web.json_response({"ok": False, "error": "form"}, status=400)
+        self.requests.append(dict(await request.post()))
+        if self.status != 200:
+            return web.json_response(
+                {"ok": False, "error": self.error}, status=self.status
+            )
+        return web.json_response({"ok": True})
+
+
 @pytest.fixture(autouse=True)
 def auto_enable_custom_integrations(enable_custom_integrations):
     """Load custom_components/bleloc in every test."""
+    return
+
+
+@pytest.fixture(autouse=True)
+def auto_mock_bluetooth(mock_bluetooth):
+    """The integration depends on bluetooth_adapters; mock adapters and scanner."""
     return
 
 
@@ -198,3 +254,12 @@ def config_entry(fake_server: FakeBleLocServer) -> MockConfigEntry:
             CONF_API_KEY: API_KEY,
         },
     )
+
+
+@pytest.fixture
+async def fake_node(allow_localhost_sockets):
+    """Start the fake node."""
+    node = FakeNode()
+    await node.server.start_server()
+    yield node
+    await node.server.close()

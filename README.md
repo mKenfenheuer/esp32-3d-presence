@@ -43,20 +43,28 @@ dotnet run --launch-profile demo
 
 1. **Server:** either install the Home Assistant app (next section) or run the container with `docker compose up -d`. For mDNS discovery of the server by the nodes, run the container with `network_mode: host`; otherwise enter the server address on the web page of each node.
 2. **Floor plan:** in the web UI under *Grundriss*, create the floors, upload a plan image, set the scale and draw rooms, walls and the stairs zone. All floors share one coordinate system.
-3. **Nodes:** flash the firmware ([firmware/README.md](firmware/README.md)), add each node under *Knoten*, join the node's setup hotspot `BLE-Loc-XXXXXX`, enter WLAN data, the shown node key and an admin password on its web page, then place the node in the floor plan.
+3. **Nodes:** flash the firmware ([firmware/README.md](firmware/README.md)). With Home Assistant, the node appears as a discovered device; Home Assistant sends it Wi-Fi settings and key (next section). Without Home Assistant, add each node under *Knoten*, join the node's setup hotspot `BLE-Loc-XXXXXX` and enter WLAN data, the shown node key and an admin password on its web page. Then place the node in the floor plan.
 4. **Devices:** under *Geräte*, add phones by enrollment at a node or by IRK, tags by address and Find My tags by teaching them at a node.
 5. **Calibration:** run the node calibration, measure the reference RSSI of each device at 1 m and record a radio map per room under *Kalibrierung*.
 
 ## Home Assistant
 
-This repository is an app repository and a HACS repository at the same time.
+This repository is an app repository and a Marketplace (formerly HACS) repository at the same time.
 
 [![Add app repository](https://my.home-assistant.io/badges/supervisor_add_addon_repository.svg)](https://my.home-assistant.io/redirect/supervisor_add_addon_repository/?repository_url=https%3A%2F%2Fgithub.com%2FmKenfenheuer%2Fesp32-3d-presence)
-[![Open in HACS](https://my.home-assistant.io/badges/hacs_repository.svg)](https://my.home-assistant.io/redirect/hacs_repository/?owner=mKenfenheuer&repository=esp32-3d-presence&category=integration)
+[![Open in the Marketplace](https://my.home-assistant.io/badges/hacs_repository.svg)](https://my.home-assistant.io/redirect/hacs_repository/?owner=mKenfenheuer&repository=esp32-3d-presence&category=integration)
 
 **App:** add `https://github.com/mKenfenheuer/esp32-3d-presence` under *Settings → Apps → App store → ⋮ → Repositories* and install *BLE-Loc*. The app uses the host network (UDP 47900 and mDNS), opens the web UI through ingress and announces itself to Home Assistant. Details: [ha-app/DOCS.md](ha-app/DOCS.md).
 
-**Integration:** in HACS, add `https://github.com/mKenfenheuer/esp32-3d-presence` as a custom repository of type *Integration*, download *BLE-Loc* and restart Home Assistant. Copying `custom_components/bleloc` into the configuration folder works as well. With the app, Home Assistant offers the integration automatically. For a standalone server, Home Assistant finds it through Zeroconf and asks for an API key from *Einstellungen → API-Schlüssel*.
+**Integration:** in the Marketplace (formerly HACS), add `https://github.com/mKenfenheuer/esp32-3d-presence` as a custom repository of type *Integration*, download *BLE-Loc* and restart Home Assistant. Copying `custom_components/bleloc` into the configuration folder works as well. With the app, Home Assistant offers the integration automatically. For a standalone server, Home Assistant finds it through Zeroconf and asks for an API key from *Einstellungen → API-Schlüssel*.
+
+**Nodes:** Home Assistant sets up and adopts new nodes, similar to Shelly devices:
+
+1. A new node without Wi-Fi advertises itself over Bluetooth and appears as *BLE-Loc node XXXXXX* under *Settings → Devices & services → Discovered*. Home Assistant needs a Bluetooth adapter or proxy within range.
+2. Open it and enter the Wi-Fi settings and, for the first node, an admin password for the node web UI. Home Assistant stores both for the next node.
+3. Home Assistant sends the Wi-Fi settings over Bluetooth (Improv Wi-Fi protocol), registers the node with the server ([`POST /api/v1/nodes/{id}/adopt`](docs/api.md#adopt-a-node)) and sends key, server address and password to the node over HTTP. The node restarts and connects to the server.
+
+A node that already has Wi-Fi, for example from an Improv Wi-Fi app, announces itself via mDNS as `_bleloc-node._tcp.local` and is offered the same way. Details: [ha-app/DOCS.md](ha-app/DOCS.md#adding-nodes).
 
 Entities per device: `device_tracker`, room sensor with x/y/z, uncertainty and confidence as attributes, floor sensor. Per room: occupancy and number of persons. Per node: connectivity.
 
@@ -67,7 +75,7 @@ Entities per device: `device_tracker`, room sensor with x/y/z, uncertainty and c
 | Server | `cd server && dotnet test tests/BleLoc.Tests` | protocol test vectors, algorithms, accuracy and latency with the simulator, UDP and API integration |
 | Web UI | `cd server && dotnet test tests/BleLoc.UiTests` | Playwright scenarios from the design document |
 | Firmware | `cd firmware && pio test -e native` | crypto, framing, IRK resolution, device ids, retries, replay protection |
-| Integration | `python -m pytest -c tests_ha/pytest.ini tests_ha` | config flows, entities, reconnect; optional end-to-end run against a live server |
+| Integration | `python -m pytest -c tests_ha/pytest.ini tests_ha` | config flows including node setup over Bluetooth and mDNS, entities, reconnect; optional end-to-end run against a live server |
 
 **Accuracy in the simulator** (demo house, 240 s, all devices): median error 0.58 m, 90th percentile 1.48 m, correct floor in 99 % and correct room in 87 % of the updates, latency from advertisement to estimate 30 ms median and 132 ms at the 95th percentile. The radio map lowers the median error of a stationary tag from 0.44 m to 0.37 m. The tests fail when these values get worse.
 

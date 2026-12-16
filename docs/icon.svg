@@ -1,0 +1,9 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 256 256">
+  <!-- location pin -->
+  <path d="M104 28c-44.2 0-80 35.8-80 80 0 58 80 128 80 128s80-70 80-128c0-44.2-35.8-80-80-80z" fill="#2563eb"/>
+  <circle cx="104" cy="108" r="34" fill="#ffffff"/>
+  <circle cx="104" cy="108" r="14" fill="#2563eb"/>
+  <!-- radio waves -->
+  <path d="M188 52a56 56 0 0 1 0 72" fill="none" stroke="#38bdf8" stroke-width="16" stroke-linecap="round"/>
+  <path d="M214 28a88 88 0 0 1 0 120" fill="none" stroke="#38bdf8" stroke-width="16" stroke-linecap="round"/>
+</svg>

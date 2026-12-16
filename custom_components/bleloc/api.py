@@ -6,6 +6,7 @@ import asyncio
 from typing import Any
 
 import aiohttp
+from yarl import URL
 
 from .const import API_PREFIX, REQUEST_TIMEOUT, WS_HEARTBEAT
 
@@ -20,6 +21,18 @@ class BleLocConnectionError(BleLocError):
 
 class BleLocAuthError(BleLocError):
     """The server rejected the API key (HTTP 401)."""
+
+
+class NodeError(BleLocError):
+    """The node is unreachable or rejected the adoption request."""
+
+
+class NodeAlreadyAdoptedError(NodeError):
+    """The node already has a key or an admin password (HTTP 403)."""
+
+
+class NodeUnreachableError(NodeError):
+    """The node did not answer; it may still be starting its web server."""
 
 
 class BleLocClient:
@@ -58,6 +71,23 @@ class BleLocClient:
         except (aiohttp.ClientError, TimeoutError, ValueError) as err:
             raise BleLocConnectionError(str(err) or type(err).__name__) from err
 
+    async def _post(self, path: str, payload: dict[str, Any]) -> Any:
+        url = f"{self.base_url}{API_PREFIX}{path}"
+        try:
+            async with asyncio.timeout(REQUEST_TIMEOUT):
+                async with self._session.post(
+                    url, headers=self._headers, json=payload
+                ) as resp:
+                    if resp.status in (401, 403):
+                        raise BleLocAuthError(f"API key rejected ({resp.status})")
+                    if resp.status != 200:
+                        raise BleLocConnectionError(
+                            f"Unexpected status {resp.status} for {path}"
+                        )
+                    return await resp.json()
+        except (aiohttp.ClientError, TimeoutError, ValueError) as err:
+            raise BleLocConnectionError(str(err) or type(err).__name__) from err
+
     async def async_get_info(self) -> dict[str, Any]:
         """Return the Info object."""
         return await self._get("/info")
@@ -65,6 +95,13 @@ class BleLocClient:
     async def async_get_state(self) -> dict[str, Any]:
         """Return the Snapshot object."""
         return await self._get("/state")
+
+    async def async_adopt_node(self, node_id: str, name: str = "") -> dict[str, Any]:
+        """Create the node or rotate its key; return the AdoptResult object."""
+        result = await self._post(f"/nodes/{node_id}/adopt", {"name": name})
+        if not isinstance(result, dict) or not isinstance(result.get("key"), str):
+            raise BleLocConnectionError("Invalid adopt response")
+        return result
 
     async def async_ws_connect(self) -> aiohttp.ClientWebSocketResponse:
         """Open the live event WebSocket."""
@@ -82,3 +119,33 @@ class BleLocClient:
             raise BleLocConnectionError(str(err)) from err
         except (aiohttp.ClientError, TimeoutError) as err:
             raise BleLocConnectionError(str(err) or type(err).__name__) from err
+
+
+async def async_send_node_adoption(
+    session: aiohttp.ClientSession,
+    host: str,
+    port: int,
+    data: dict[str, str],
+) -> None:
+    """Send key and server address to an unadopted node (POST /api/adopt).
+
+    The node answers 200 and restarts, 400 for invalid input and 403 once adopted.
+    """
+    url = URL.build(scheme="http", host=host, port=port, path="/api/adopt")
+    try:
+        async with asyncio.timeout(REQUEST_TIMEOUT):
+            async with session.post(url, data=data) as resp:
+                if resp.status == 200:
+                    return
+                try:
+                    body = await resp.json(content_type=None)
+                    message = (
+                        str(body.get("error") or "") if isinstance(body, dict) else ""
+                    )
+                except ValueError:
+                    message = ""
+                if resp.status == 403:
+                    raise NodeAlreadyAdoptedError(message or "already adopted")
+                raise NodeError(message or f"HTTP {resp.status}")
+    except (aiohttp.ClientError, TimeoutError) as err:
+        raise NodeUnreachableError(str(err) or type(err).__name__) from err
