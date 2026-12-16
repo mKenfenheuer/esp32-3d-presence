@@ -5,7 +5,7 @@ import { initNodePlacement } from "./nodes";
 import { initSurvey, initCheckPoints, initTaskButtons } from "./calibration";
 import { initHistory } from "./history";
 import { initDiagnostics } from "./diagnostics";
-import { pollTask, postJson, getJson, showError } from "./util";
+import { pollTask, postJson, getJson, showError, labelCells } from "./util";
 import { initDeviceSetup } from "./device-setup";
 
 const modules: Record<string, (root: HTMLElement) => Promise<void>> = {
@@ -77,11 +77,20 @@ document.addEventListener("DOMContentLoaded", () => {
   });
   initTaskButtons();
   initHaSelects();
+  // Column names as cell labels: narrow screens show table rows as lists (app.css).
+  document.querySelectorAll<HTMLTableElement>("table.data-table").forEach(labelCells);
   // Confirmation for destructive forms.
   document.querySelectorAll<HTMLFormElement>("form[data-confirm]").forEach((f) =>
     f.addEventListener("submit", (e) => { if (!confirm(f.dataset.confirm!)) e.preventDefault(); }));
-  // Mobile navigation toggle.
-  document.querySelector("[data-nav-toggle]")?.addEventListener("click", () => document.querySelector("[data-nav]")?.classList.toggle("hidden"));
+  // Narrow screens: the tabs live in a drawer like the Home Assistant sidebar.
+  const toggle = document.querySelector<HTMLButtonElement>("[data-nav-toggle]");
+  const setDrawer = (open: boolean) => {
+    document.body.classList.toggle("drawer-open", open);
+    toggle?.setAttribute("aria-expanded", String(open));
+  };
+  toggle?.addEventListener("click", () => setDrawer(!document.body.classList.contains("drawer-open")));
+  document.querySelectorAll("[data-nav-close]").forEach((el) => el.addEventListener("click", () => setDrawer(false)));
+  document.addEventListener("keydown", (e) => { if (e.key === "Escape") setDrawer(false); });
 });
 
 // Exposed for inline use and tests.

@@ -47,7 +47,7 @@ function bars(rssi: number): HTMLElement {
   box.title = `${Math.round(rssi)} dBm`;
   box.setAttribute("aria-label", box.title);
   for (let i = 1; i <= 4; i++) {
-    const bar = el("span", `w-1 rounded-sm ${i <= n ? "bg-sky-600 dark:bg-sky-400" : "bg-slate-200 dark:bg-slate-600"}`);
+    const bar = el("span", `w-1 rounded-sm ${i <= n ? "bg-primary" : "bg-divider"}`);
     bar.style.height = `${i * 25}%`;
     box.append(bar);
   }
@@ -97,7 +97,7 @@ export async function initDeviceSetup(root: HTMLElement): Promise<void> {
     }
     for (const c of shown) {
       const li = el("li");
-      const b = el("button", "flex w-full items-center gap-3 px-3 py-2 text-left hover:bg-slate-50 dark:hover:bg-slate-700");
+      const b = el("button", "flex w-full items-center gap-3 px-3 py-2 text-left hover:bg-surface/60");
       b.type = "button";
       b.dataset.testid = `setup-candidate`;
       const text = el("span", "min-w-0 flex-1");

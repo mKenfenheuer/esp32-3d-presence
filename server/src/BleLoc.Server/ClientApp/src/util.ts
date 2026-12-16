@@ -80,3 +80,11 @@ export interface TaskState {
   result: string | null;
   error: string | null;
 }
+
+/** Copies each header text to the cells of its column as data-label. */
+export function labelCells(table: HTMLTableElement): void {
+  const heads = Array.from(table.tHead?.rows[0]?.cells ?? []).map((c) => c.textContent?.trim() ?? "");
+  for (const body of Array.from(table.tBodies))
+    for (const row of Array.from(body.rows))
+      Array.from(row.cells).forEach((cell, i) => { if (heads[i] && !cell.dataset.label) cell.dataset.label = heads[i]; });
+}

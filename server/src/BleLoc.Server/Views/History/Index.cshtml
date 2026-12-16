@@ -4,7 +4,8 @@
     string Local(DateTime utc) => DateTime.SpecifyKind(utc, DateTimeKind.Utc).ToLocalTime().ToString("yyyy-MM-ddTHH:mm");
     string Duration(TimeSpan d) => d.TotalHours >= 1 ? $"{(int)d.TotalHours} h {d.Minutes} min" : d.TotalMinutes >= 1 ? $"{(int)d.TotalMinutes} min" : $"{(int)d.TotalSeconds} s";
     var total = Math.Max(1, (Model.To - Model.From).TotalSeconds);
-    var palette = new[] { "bg-sky-500", "bg-emerald-500", "bg-amber-500", "bg-fuchsia-500", "bg-rose-500", "bg-indigo-500", "bg-teal-500", "bg-lime-500" };
+    // Graph colours of Home Assistant (--graph-color-1 … 8).
+    var palette = new[] { "bg-[#4269d0]", "bg-[#f4bd4a]", "bg-[#ff725c]", "bg-[#6cc5b0]", "bg-[#a463f2]", "bg-[#ff8ab7]", "bg-[#9c6b4e]", "bg-[#97bbf5]" };
     var roomColors = Model.Stays.Select(s => s.RoomId ?? "").Distinct().Select((r, i) => (r, palette[i % palette.Length])).ToDictionary(x => x.r, x => x.Item2);
 }
 <h1 class="h1 mb-3">Historie</h1>
@@ -39,7 +40,7 @@
         }
         else
         {
-            <div class="relative mb-3 h-4 w-full overflow-hidden rounded bg-slate-200 dark:bg-slate-700" data-testid="timeline-bar">
+            <div class="relative mb-3 h-4 w-full overflow-hidden rounded-full bg-surface" data-testid="timeline-bar">
                 @foreach (var s in Model.Stays)
                 {
                     var start = Math.Clamp((s.From - Model.From).TotalSeconds / total * 100, 0, 100);
@@ -47,7 +48,7 @@
                     <div class="@roomColors[s.RoomId ?? ""] absolute top-0 h-full" style="left:@start.ToString("0.###", System.Globalization.CultureInfo.InvariantCulture)%;width:@Math.Max(0.3, end - start).ToString("0.###", System.Globalization.CultureInfo.InvariantCulture)%" title="@(s.RoomId is null ? "" : Model.RoomNames.GetValueOrDefault(s.RoomId))"></div>
                 }
             </div>
-            <ol class="max-h-[32rem] divide-y divide-slate-100 overflow-y-auto text-sm dark:divide-slate-700" data-testid="timeline">
+            <ol class="max-h-[32rem] divide-y divide-divider overflow-y-auto text-sm" data-testid="timeline">
                 @foreach (var s in Model.Stays)
                 {
                     <li class="flex items-center justify-between py-1.5" data-testid="stay">

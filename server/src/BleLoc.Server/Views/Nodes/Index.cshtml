@@ -9,7 +9,7 @@
     <p class="muted mb-3 text-sm">Einen neuen Knoten zuerst ins WLAN bringen: über den Hotspot <span class="font-mono">BLE-Loc-XXXXXX</span> des Knotens oder per Bluetooth in der Home-Assistant-App. Danach erscheint er hier und lässt sich mit einem Klick übernehmen. Der Server überträgt Schlüssel und Serveradresse selbst.</p>
     @if (Model.Discovered.Count > 0)
     {
-        <ul class="mb-3 divide-y divide-slate-100 dark:divide-slate-700" data-testid="discovered-nodes">
+        <ul class="mb-3 divide-y divide-divider" data-testid="discovered-nodes">
             @foreach (var d in Model.Discovered)
             {
                 <li class="flex flex-wrap items-center justify-between gap-2 py-2" data-testid="discovered-@d.Id">
@@ -30,7 +30,7 @@
     }
     else
     {
-        <p class="mb-3 rounded-md bg-slate-50 p-3 text-sm dark:bg-slate-900" data-testid="no-discovered-nodes">Gerade wartet kein Knoten im Netzwerk. Die Liste aktualisiert sich beim Neuladen; ein Knoten meldet sich spätestens 30 Sekunden nach dem WLAN-Beitritt.</p>
+        <p class="mb-3 rounded-lg bg-page p-3 text-sm" data-testid="no-discovered-nodes">Gerade wartet kein Knoten im Netzwerk. Die Liste aktualisiert sich beim Neuladen; ein Knoten meldet sich spätestens 30 Sekunden nach dem WLAN-Beitritt.</p>
     }
     <details class="text-sm">
         <summary class="cursor-pointer select-none font-medium">Knoten erscheint nicht? Per IP-Adresse übernehmen</summary>
@@ -56,7 +56,7 @@
     <section class="card mb-4" data-testid="pending-nodes">
         <h2 class="h2 mb-2">Knoten mit unbekanntem Schlüssel</h2>
         <p class="muted mb-2">Diese Knoten senden mit einem Schlüssel, den der Server nicht kennt, etwa nach dem Zurücksetzen der Serverdaten. Einfacher: den Knoten zurücksetzen und oben übernehmen. Alternativ zeigt der Server nach der Freigabe einen neuen Schlüssel für die Webseite des Knotens.</p>
-        <ul class="divide-y divide-slate-100 dark:divide-slate-700">
+        <ul class="divide-y divide-divider">
             @foreach (var p in Model.Pending)
             {
                 <li class="flex flex-wrap items-center justify-between gap-2 py-2" data-testid="pending-@p.Id">
@@ -79,7 +79,7 @@
     <div class="alert-error mb-2 hidden" data-error></div>
     <div class="grid gap-4 lg:grid-cols-[17rem_1fr]">
         <aside class="order-2 flex flex-col gap-3 lg:order-1">
-            <div data-node-detail class="hidden rounded-md p-3 ring-1 ring-sky-300 dark:ring-sky-700" data-testid="node-detail">
+            <div data-node-detail class="hidden rounded-lg border border-primary p-3" data-testid="node-detail">
                 <div class="flex items-center justify-between gap-2">
                     <div class="font-medium" data-detail-name></div>
                     <button type="button" class="btn-secondary btn-sm" data-detail-close title="Auswahl aufheben">✕</button>

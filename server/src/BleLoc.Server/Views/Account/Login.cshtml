@@ -5,7 +5,7 @@
 <div class="mx-auto mt-16 max-w-sm card">
     <h1 class="h1 mb-4">BLE-Loc anmelden</h1>
     <form asp-action="Login" method="post" class="space-y-3" data-testid="login-form">
-        <div asp-validation-summary="All" class="text-sm text-rose-600" data-testid="login-error"></div>
+        <div asp-validation-summary="All" class="text-sm text-error" data-testid="login-error"></div>
         <input type="hidden" asp-for="ReturnUrl" />
         <div>
             <label class="label" asp-for="UserName">Benutzername</label>

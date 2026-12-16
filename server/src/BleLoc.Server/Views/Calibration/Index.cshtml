@@ -45,10 +45,10 @@
                 @foreach (var e in Model.RoomErrors)
                 {
                     var bad = e.Median > 1.5;
-                    <tr data-testid="room-error-@e.RoomId" class="@(bad ? "bg-amber-50 dark:bg-amber-950" : "")">
+                    <tr data-testid="room-error-@e.RoomId" class="@(bad ? "bg-warning/10" : "")">
                         <td>@(Model.RoomNames.TryGetValue(e.RoomId, out var rn) ? rn : e.RoomId)</td>
                         <td>@e.Median.ToString("0.00") m</td><td>@e.P90.ToString("0.00") m</td><td>@e.Points</td>
-                        <td>@if (bad) { <span class="text-xs text-amber-700 dark:text-amber-300">Funkkarte neu aufnehmen</span> }</td>
+                        <td>@if (bad) { <span class="badge [--chip:var(--warning-color)]">Funkkarte neu aufnehmen</span> }</td>
                     </tr>
                 }
                 </tbody>
@@ -80,7 +80,7 @@
         <div class="mb-2 hidden" id="validationStatus" data-testid="validation-status"></div>
         <div class="grid gap-4 lg:grid-cols-[1fr_24rem]">
             <div><partial name="_MapPanel" /></div>
-            <ul class="divide-y divide-slate-100 text-sm dark:divide-slate-700" data-testid="checkpoint-list">
+            <ul class="divide-y divide-divider text-sm" data-testid="checkpoint-list">
                 @foreach (var c in Model.CheckPoints)
                 {
                     Model.LatestValidation.TryGetValue(c.Id, out var v);

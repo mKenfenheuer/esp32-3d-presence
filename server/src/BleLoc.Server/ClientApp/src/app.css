@@ -2,63 +2,273 @@
 @source "../../Views";
 @source "./";
 
-@utility btn { @apply inline-flex items-center gap-1 rounded-md px-3 py-1.5 text-sm font-medium shadow-sm transition disabled:opacity-50 cursor-pointer; }
-@utility btn-primary { @apply btn bg-sky-600 text-white hover:bg-sky-700; }
-@utility btn-secondary { @apply btn bg-white text-slate-700 ring-1 ring-slate-300 hover:bg-slate-50 dark:bg-slate-800 dark:text-slate-200 dark:ring-slate-600 dark:hover:bg-slate-700; }
-@utility btn-danger { @apply btn bg-rose-600 text-white hover:bg-rose-700; }
-@utility btn-sm { @apply px-2 py-1 text-xs; }
-@utility card { @apply rounded-lg bg-white p-4 shadow-sm ring-1 ring-slate-200 dark:bg-slate-800 dark:ring-slate-700; }
-@utility input { @apply block w-full rounded-md border-0 bg-white px-2 py-1.5 text-sm text-slate-900 ring-1 ring-slate-300 focus:ring-2 focus:ring-sky-500 dark:bg-slate-900 dark:text-slate-100 dark:ring-slate-600; }
-@utility label { @apply mb-1 block text-xs font-medium text-slate-600 dark:text-slate-300; }
-@utility data-table { @apply min-w-full divide-y divide-slate-200 text-sm dark:divide-slate-700; }
-.data-table th { @apply px-3 py-2 text-left text-xs font-semibold uppercase tracking-wide text-slate-500 dark:text-slate-400; }
-.data-table td { @apply px-3 py-2 align-top; }
-.data-table tbody tr { @apply border-t border-slate-100 dark:border-slate-700; }
-@utility badge { @apply inline-flex items-center rounded-full px-2 py-0.5 text-xs font-medium; }
-@utility badge-on { @apply badge bg-emerald-100 text-emerald-800 dark:bg-emerald-900 dark:text-emerald-200; }
-@utility badge-off { @apply badge bg-rose-100 text-rose-800 dark:bg-rose-900 dark:text-rose-200; }
-@utility badge-neutral { @apply badge bg-slate-100 text-slate-700 dark:bg-slate-700 dark:text-slate-200; }
-@utility h1 { @apply text-xl font-semibold text-slate-900 dark:text-slate-100; }
-@utility h2 { @apply text-base font-semibold text-slate-800 dark:text-slate-200; }
-@utility muted { @apply text-sm text-slate-500 dark:text-slate-400; }
-@utility alert { @apply rounded-md px-3 py-2 text-sm; }
-@utility alert-info { @apply alert bg-sky-50 text-sky-900 ring-1 ring-sky-200 dark:bg-sky-950 dark:text-sky-100 dark:ring-sky-800; }
-@utility alert-error { @apply alert bg-rose-50 text-rose-900 ring-1 ring-rose-200 dark:bg-rose-950 dark:text-rose-100 dark:ring-rose-800; }
-@utility alert-warn { @apply alert bg-amber-50 text-amber-900 ring-1 ring-amber-200 dark:bg-amber-950 dark:text-amber-100 dark:ring-amber-800; }
-@utility map-svg { @apply w-full rounded-md bg-slate-50 ring-1 ring-slate-200 select-none dark:bg-slate-900 dark:ring-slate-700; touch-action: none; }
-@utility tab { @apply rounded-md px-3 py-1 text-sm font-medium text-slate-600 hover:bg-slate-100 dark:text-slate-300 dark:hover:bg-slate-700; }
-@utility tab-active { @apply bg-sky-600 text-white hover:bg-sky-600 dark:text-white dark:hover:bg-sky-600; }
-/* SVG map styles (sizes in metres, the viewBox is in metres) */
-.map-room { fill: rgb(148 163 184 / 0.12); stroke: rgb(100 116 139); stroke-width: 0.04; }
-.map-room.occupied { fill: rgb(14 165 233 / 0.25); stroke: rgb(2 132 199); }
-.map-room-label { font-size: 0.35px; fill: rgb(71 85 105); pointer-events: none; }
-.map-wall { stroke: rgb(30 41 59); stroke-width: 0.1; stroke-linecap: round; }
-.map-zone { fill: rgb(245 158 11 / 0.2); stroke: rgb(217 119 6); stroke-width: 0.03; stroke-dasharray: 0.1 0.1; }
-.map-node { fill: rgb(16 185 129); stroke: white; stroke-width: 0.04; }
-.map-node.offline { fill: rgb(225 29 72); }
-.map-node-label { font-size: 0.25px; fill: rgb(100 116 139); pointer-events: none; }
-.map-device { fill: rgb(2 132 199); stroke: white; stroke-width: 0.05; transition: cx 0.15s linear, cy 0.15s linear; }
-.map-device.item { fill: rgb(217 70 239); }
-.map-uncertainty { fill: rgb(14 165 233 / 0.12); stroke: rgb(14 165 233 / 0.5); stroke-width: 0.02; transition: cx 0.15s linear, cy 0.15s linear, r 0.15s linear; }
-.map-device-label { font-size: 0.3px; fill: rgb(15 23 42); font-weight: 600; pointer-events: none; }
-.map-draft { fill: rgb(14 165 233 / 0.2); stroke: rgb(14 165 233); stroke-width: 0.05; }
-.map-point { fill: rgb(234 88 12); stroke: white; stroke-width: 0.03; }
-.map-particle { fill: rgb(234 88 12 / 0.35); }
-.map-marker { fill: none; stroke: rgb(234 88 12); stroke-width: 0.06; }
-.map-grid { stroke: rgb(148 163 184 / 0.25); stroke-width: 0.01; }
+/*
+ * The web UI looks like Home Assistant: the default HA theme variables (2025 light and dark),
+ * a 56 px app header with tabs, ha-card surfaces, pill buttons, outlined chips and ha-alert boxes.
+ * Same tokens and colours as the BLE-Loc page of the integration (custom_components/.../styles.js).
+ */
+:root {
+  color-scheme: light;
+  --primary-color: #009ac7;
+  --text-primary-color: #fff;
+  --primary-background-color: #fafafa;
+  --secondary-background-color: #e5e5e5;
+  --card-background-color: #fff;
+  --primary-text-color: #141414;
+  --secondary-text-color: #5e5e5e;
+  --disabled-text-color: #9e9e9e;
+  --divider-color: #0000001f;
+  --app-header-background-color: #fafafa;
+  --app-header-text-color: #141414;
+  --sidebar-selected-background: color-mix(in srgb, var(--primary-color) 12%, transparent);
+  --success-color: #43a047;
+  --warning-color: #ffa600;
+  --error-color: #db4437;
+  --info-color: #039be5;
+  --ha-font-family-body: Roboto, Noto, -apple-system, "Segoe UI", sans-serif;
+  --ha-font-family-code: ui-monospace, "SF Mono", Menlo, Consolas, monospace;
+  --bl-node-color: #00acc1;
+  --bl-device-color: #ab47bc;
+  --bl-wall: #3f3f46;
+}
 @media (prefers-color-scheme: dark) {
-  .map-room-label, .map-node-label { fill: rgb(203 213 225); }
-  .map-device-label { fill: rgb(241 245 249); }
-  .map-wall { stroke: rgb(226 232 240); }
+  :root {
+    color-scheme: dark;
+    --primary-background-color: #111111;
+    --secondary-background-color: #282828;
+    --card-background-color: #1c1c1c;
+    --primary-text-color: #e1e1e1;
+    --secondary-text-color: #9b9b9b;
+    --disabled-text-color: #6f6f6f;
+    --divider-color: #e1e1e11f;
+    --app-header-background-color: #1c1c1c;
+    --app-header-text-color: #e1e1e1;
+    --bl-wall: #d4d4d8;
+  }
 }
 
-/* Node placement: list entries, drag ghost, selected node. */
-.node-chip { @apply flex w-full items-center gap-2 rounded-md px-2 py-1.5 text-left text-sm ring-1 ring-slate-200 hover:bg-slate-50 dark:ring-slate-700 dark:hover:bg-slate-700; cursor: grab; }
-.node-chip.selected { @apply bg-sky-50 ring-2 ring-sky-500 dark:bg-sky-950; }
-.node-grip { @apply -my-1.5 -ml-2 flex items-center self-stretch px-2 text-base leading-none text-slate-400; touch-action: none; }
-.node-dot { @apply size-2.5 shrink-0 rounded-full bg-emerald-500; }
-.node-dot.offline { @apply bg-rose-500; }
-.node-ghost { @apply pointer-events-none fixed z-50 rounded-md bg-slate-800 px-2 py-1 text-xs text-white opacity-80 shadow-lg; }
-.node-ghost.over-map { @apply bg-sky-600 opacity-100; }
-.map-node.selected { stroke: rgb(14 165 233); stroke-width: 0.08; }
+/* Theme colours as Tailwind utilities: bg-card, text-muted, border-divider, ring-primary … */
+@theme inline {
+  --color-primary: var(--primary-color);
+  --color-page: var(--primary-background-color);
+  --color-card: var(--card-background-color);
+  --color-surface: var(--secondary-background-color);
+  --color-fg: var(--primary-text-color);
+  --color-muted: var(--secondary-text-color);
+  --color-divider: var(--divider-color);
+  --color-success: var(--success-color);
+  --color-warning: var(--warning-color);
+  --color-error: var(--error-color);
+  --color-info: var(--info-color);
+  --color-node: var(--bl-node-color);
+  --color-device: var(--bl-device-color);
+  --font-sans: var(--ha-font-family-body);
+  --font-mono: var(--ha-font-family-code);
+}
+
+html { -webkit-text-size-adjust: 100%; }
+body { font-family: var(--ha-font-family-body); -webkit-font-smoothing: antialiased; overflow-x: hidden; }
+a { color: var(--primary-color); }
+:focus-visible { outline: 2px solid var(--primary-color); outline-offset: 2px; }
+svg.icon { width: 24px; height: 24px; fill: currentColor; flex: none; }
+
+/* ------------------------------------------------------------ app header and navigation */
+.app-header {
+  position: sticky; top: 0; z-index: 20; display: flex; align-items: center; gap: 4px;
+  height: calc(56px + env(safe-area-inset-top)); padding: env(safe-area-inset-top) 8px 0 4px;
+  background: var(--app-header-background-color); color: var(--app-header-text-color);
+  border-bottom: 1px solid var(--divider-color);
+}
+.app-title { margin: 0 12px 0 8px; font-size: 20px; font-weight: 400; white-space: nowrap; display: flex; align-items: center; gap: 8px; color: inherit; text-decoration: none; }
+.app-title svg { color: var(--primary-color); }
+.header-button {
+  width: 40px; height: 40px; border: none; border-radius: 50%; background: none; color: inherit; cursor: pointer;
+  display: inline-flex; align-items: center; justify-content: center; flex: none;
+}
+.header-button:hover { background: rgba(127, 127, 127, .15); }
+.header-user { font-size: 14px; color: var(--secondary-text-color); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; max-width: 14rem; }
+/* Tabs like hass-tabs-subpage: icon and label, primary underline. */
+.nav-tabs { display: flex; align-self: stretch; min-width: 0; overflow-x: auto; scrollbar-width: none; }
+.nav-tabs::-webkit-scrollbar { display: none; }
+.nav-tab {
+  display: flex; align-items: center; gap: 8px; padding: 0 14px; font-size: 14px; font-weight: 500; white-space: nowrap;
+  color: var(--secondary-text-color); text-decoration: none; border-bottom: 2px solid transparent; border-top: 2px solid transparent;
+}
+.nav-tab svg { width: 20px; height: 20px; fill: currentColor; }
+.nav-tab:hover { color: var(--primary-text-color); background: rgba(127, 127, 127, .08); }
+.nav-tab.active { color: var(--primary-color); border-bottom-color: var(--primary-color); }
+/* Narrow: tabs move into a drawer like the HA sidebar. */
+.drawer { display: none; }
+.drawer-scrim { display: none; }
+@media (max-width: 1099px) {
+  .app-header .nav-tabs, .app-header .header-user { display: none; }
+  .drawer {
+    display: flex; flex-direction: column; position: fixed; inset: 0 auto 0 0; z-index: 40; width: min(288px, 85vw);
+    background: var(--card-background-color); border-right: 1px solid var(--divider-color); box-shadow: 0 0 16px rgba(0, 0, 0, .25);
+    padding: env(safe-area-inset-top) 0 env(safe-area-inset-bottom); transform: translateX(-105%); transition: transform .2s ease;
+    overflow-y: auto; overscroll-behavior: contain; visibility: hidden;
+  }
+  .drawer-open .drawer { transform: none; visibility: visible; }
+  .drawer-open .drawer-scrim { display: block; position: fixed; inset: 0; z-index: 30; background: rgba(0, 0, 0, .32); }
+  .drawer-head { display: flex; align-items: center; height: 56px; padding: 0 4px; border-bottom: 1px solid var(--divider-color); flex: none; }
+  .drawer nav { display: flex; flex-direction: column; padding: 4px 0; }
+  .drawer-item {
+    display: flex; align-items: center; gap: 20px; width: calc(100% - 8px); height: 40px; margin: 2px 4px; padding: 0 12px; border-radius: 4px;
+    font: inherit; font-size: 14px; font-weight: 500; color: var(--primary-text-color); text-decoration: none; background: none; border: none; cursor: pointer;
+  }
+  .drawer-item svg { width: 24px; height: 24px; fill: var(--secondary-text-color); }
+  .drawer-item:hover { background: rgba(127, 127, 127, .1); }
+  .drawer-item.active { background: var(--sidebar-selected-background); color: var(--primary-color); }
+  .drawer-item.active svg { fill: var(--primary-color); }
+  .drawer-foot { margin-top: auto; border-top: 1px solid var(--divider-color); padding: 8px 0; }
+  .drawer-foot .drawer-user { padding: 4px 16px 8px; font-size: 13px; color: var(--secondary-text-color); overflow-wrap: anywhere; }
+}
+@media (min-width: 1100px) { .menu-button { display: none; } }
+
+/* ------------------------------------------------------------ building blocks */
+@utility btn {
+  @apply inline-flex items-center justify-center gap-1.5 whitespace-nowrap cursor-pointer select-none no-underline;
+  height: 36px; padding: 0 16px; border-radius: 18px; font: inherit; font-size: 14px; font-weight: 500;
+  border: 1px solid transparent; transition: background-color .15s;
+  &:disabled { opacity: .5; cursor: default; }
+}
+@utility btn-primary {
+  @apply btn; background: var(--primary-color); color: var(--text-primary-color);
+  &:hover:not(:disabled) { background: color-mix(in srgb, var(--primary-color) 88%, black); }
+}
+@utility btn-secondary {
+  @apply btn; background: transparent; color: var(--primary-color); border-color: var(--divider-color);
+  &:hover:not(:disabled) { background: color-mix(in srgb, var(--primary-color) 8%, transparent); }
+}
+@utility btn-danger {
+  @apply btn; background: var(--error-color); color: #fff;
+  &:hover:not(:disabled) { background: color-mix(in srgb, var(--error-color) 88%, black); }
+}
+@utility btn-sm { height: 32px; padding: 0 12px; border-radius: 16px; font-size: 13px; }
+@utility card {
+  background: var(--card-background-color); color: var(--primary-text-color); border: 1px solid var(--divider-color);
+  border-radius: 12px; padding: 16px; min-width: 0;
+}
+@utility input {
+  @apply block w-full;
+  height: 40px; padding: 0 12px; font: inherit; font-size: 14px; color: var(--primary-text-color);
+  background: var(--card-background-color); border: 1px solid var(--divider-color); border-radius: 8px; min-width: 0;
+  &:focus { outline: 2px solid var(--primary-color); outline-offset: -1px; border-color: transparent; }
+  &::placeholder { color: var(--secondary-text-color); opacity: .8; }
+}
+textarea.input { height: auto; padding: 8px 12px; }
+input[type="checkbox"], input[type="radio"] { accent-color: var(--primary-color); }
+@utility label { @apply mb-1 block; font-size: 12px; font-weight: 400; color: var(--secondary-text-color); }
+@utility data-table { @apply min-w-full text-sm; border-collapse: collapse; }
+.data-table th {
+  padding: 10px 12px; text-align: left; font-size: 12px; font-weight: 500; color: var(--secondary-text-color);
+  border-bottom: 1px solid var(--divider-color); white-space: nowrap;
+}
+.data-table td { padding: 10px 12px; vertical-align: top; }
+.data-table tbody tr { border-top: 1px solid var(--divider-color); }
+.data-table tbody tr:first-child { border-top: none; }
+.data-table tbody tr:hover { background: color-mix(in srgb, var(--primary-text-color) 4%, transparent); }
+/* Chips like the details pane: outlined, coloured by state. */
+@utility badge {
+  --chip: var(--secondary-text-color);
+  @apply inline-flex items-center whitespace-nowrap;
+  border-radius: 10px; padding: 1px 8px; font-size: 12px; line-height: 18px; font-weight: 400;
+  color: var(--chip); border: 1px solid var(--chip);
+}
+@utility badge-on { @apply badge; --chip: var(--success-color); }
+@utility badge-off { @apply badge; --chip: var(--error-color); }
+@utility badge-neutral { @apply badge; }
+@utility h1 { margin: 0; font-size: 22px; font-weight: 400; line-height: 32px; color: var(--primary-text-color); }
+@utility h2 { margin: 0; font-size: 16px; font-weight: 500; line-height: 24px; color: var(--primary-text-color); }
+@utility muted { font-size: 14px; color: var(--secondary-text-color); }
+/* ha-alert: tinted box, coloured bar on the left. */
+@utility alert {
+  --alert: var(--info-color);
+  padding: 8px 12px; border-radius: 4px; font-size: 14px; color: var(--primary-text-color);
+  background: color-mix(in srgb, var(--alert) 12%, transparent); border-left: 4px solid var(--alert);
+}
+@utility alert-info { @apply alert; --alert: var(--info-color); }
+@utility alert-error { @apply alert; --alert: var(--error-color); }
+@utility alert-warn { @apply alert; --alert: var(--warning-color); }
+@utility alert-success { @apply alert; --alert: var(--success-color); }
+@utility map-svg {
+  @apply w-full select-none; touch-action: none; border-radius: 12px;
+  background: var(--primary-background-color); border: 1px solid var(--divider-color);
+}
+/* Pills for floors and editor modes. */
+@utility tab {
+  @apply inline-flex items-center gap-1.5 whitespace-nowrap cursor-pointer;
+  height: 32px; padding: 0 14px; border-radius: 16px; font-size: 14px; font-weight: 500; font-family: inherit;
+  color: var(--secondary-text-color); background: transparent; border: 1px solid var(--divider-color);
+  &:hover { color: var(--primary-text-color); background: color-mix(in srgb, var(--primary-text-color) 5%, transparent); }
+}
+@utility tab-active {
+  color: var(--primary-color); border-color: var(--primary-color);
+  background: color-mix(in srgb, var(--primary-color) 12%, transparent);
+  &:hover { color: var(--primary-color); background: color-mix(in srgb, var(--primary-color) 16%, transparent); }
+}
+details > summary { list-style: none; }
+details > summary::-webkit-details-marker { display: none; }
+details > summary::after {
+  content: ""; float: right; width: 8px; height: 8px; margin: 6px 6px 0 8px; border: solid var(--secondary-text-color);
+  border-width: 0 2px 2px 0; transform: rotate(45deg); transition: transform .15s;
+}
+details[open] > summary::after { transform: rotate(-135deg); margin-top: 10px; }
+
+/* ------------------------------------------------------------ map (viewBox in metres), colours of the BLE-Loc page */
+.map-room { fill: var(--card-background-color); stroke: var(--divider-color); stroke-width: 0.03; }
+.map-room.occupied { fill: color-mix(in srgb, var(--primary-color) 14%, var(--card-background-color)); stroke: color-mix(in srgb, var(--primary-color) 45%, transparent); }
+.map-room-label { font-size: calc(var(--mpp, 0.025) * 12px); font-weight: 500; fill: var(--secondary-text-color); pointer-events: none; }
+.map-wall { stroke: var(--bl-wall); stroke-width: 0.08; stroke-linecap: round; }
+.map-zone { fill: none; stroke: var(--secondary-text-color); stroke-width: 0.03; stroke-dasharray: 0.12 0.1; }
+.map-node { fill: var(--card-background-color); stroke: var(--bl-node-color); stroke-width: 0.06; }
+.map-node.offline { stroke: var(--error-color); stroke-dasharray: 0.08 0.06; fill: var(--secondary-background-color); }
+.map-node-label { font-size: calc(var(--mpp, 0.025) * 11px); font-weight: 500; fill: var(--secondary-text-color); pointer-events: none; }
+.map-device { fill: var(--bl-device-color); stroke: var(--card-background-color); stroke-width: 0.05; transition: cx 0.15s linear, cy 0.15s linear; }
+.map-device.item { fill: var(--primary-color); }
+.map-uncertainty {
+  fill: color-mix(in srgb, var(--bl-device-color) 12%, transparent); stroke: color-mix(in srgb, var(--bl-device-color) 45%, transparent);
+  stroke-width: 0.02; stroke-dasharray: 0.06 0.06; transition: cx 0.15s linear, cy 0.15s linear, r 0.15s linear;
+}
+.map-device-label { font-size: calc(var(--mpp, 0.025) * 12px); fill: var(--primary-text-color); font-weight: 500; pointer-events: none; paint-order: stroke; stroke: var(--primary-background-color); stroke-width: calc(var(--mpp, 0.025) * 3px); stroke-linejoin: round; }
+.map-draft { fill: color-mix(in srgb, var(--primary-color) 18%, transparent); stroke: var(--primary-color); stroke-width: 0.05; }
+.map-point { fill: var(--warning-color); stroke: var(--card-background-color); stroke-width: 0.03; }
+.map-particle { fill: color-mix(in srgb, var(--warning-color) 40%, transparent); }
+.map-marker { fill: none; stroke: var(--warning-color); stroke-width: 0.06; }
+.map-grid { stroke: var(--divider-color); stroke-width: 0.01; }
+
+/* Node placement: list entries like the sidebar items of the BLE-Loc page. */
+.node-chip {
+  @apply flex w-full items-center gap-2 text-left; cursor: grab; padding: 6px 8px; border-radius: 8px; font-size: 14px;
+  color: var(--primary-text-color); background: none; border: 1px solid var(--divider-color);
+  &:hover { background: var(--secondary-background-color); }
+}
+.node-chip.selected { background: color-mix(in srgb, var(--primary-color) 14%, transparent); border-color: var(--primary-color); }
+.node-grip { @apply -my-1.5 -ml-2 flex items-center self-stretch px-2 text-base leading-none; color: var(--secondary-text-color); touch-action: none; }
+.node-dot { @apply size-2.5 shrink-0 rounded-full; background: var(--success-color); }
+.node-dot.offline { background: var(--error-color); }
+.node-ghost { @apply pointer-events-none fixed z-50 rounded-md px-2 py-1 text-xs opacity-90 shadow-lg; background: var(--primary-text-color); color: var(--primary-background-color); }
+.node-ghost.over-map { background: var(--primary-color); color: var(--text-primary-color); opacity: 1; }
+.map-node.selected { stroke: var(--primary-color); stroke-width: 0.1; }
 [data-module="node-placement"] [data-node] { cursor: grab; }
+
+/* Narrow screens: tables become lists (one block per row, labels from the header), so pages scroll only vertically. */
+@media (max-width: 767px) {
+  .data-table, .data-table tbody, .data-table tr, .data-table td { display: block; width: 100%; min-width: 0; }
+  .data-table thead { display: none; }
+  .data-table tbody tr { padding: 10px 0; }
+  .data-table tbody tr:hover { background: none; }
+  .data-table td { padding: 2px 0; overflow-wrap: anywhere; text-align: left; }
+  .data-table td[data-label]:not(:first-child)::before {
+    content: attr(data-label); display: inline-block; min-width: 7.5rem; margin-right: 8px;
+    color: var(--secondary-text-color); font-size: 13px;
+  }
+  .data-table td:empty { display: none; }
+  .data-table td:last-child { padding-top: 8px; display: flex; flex-wrap: wrap; gap: 6px; justify-content: flex-start; white-space: normal; }
+  .data-table td:last-child[data-label]::before { display: none; }
+}
+input[type="file"] { font: inherit; font-size: 14px; color: var(--secondary-text-color); max-width: 100%; }
+input[type="file"]::file-selector-button {
+  height: 32px; padding: 0 12px; margin-right: 12px; border-radius: 16px; border: 1px solid var(--divider-color);
+  background: transparent; color: var(--primary-color); font: inherit; font-size: 13px; font-weight: 500; cursor: pointer;
+}

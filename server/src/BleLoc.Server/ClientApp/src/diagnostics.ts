@@ -1,6 +1,6 @@
 // SPDX-License-Identifier: Apache-2.0
 import { FloorMap, Geometry } from "./map";
-import { getJson, svgEl, h } from "./util";
+import { getJson, svgEl, h, labelCells } from "./util";
 
 interface Filter { raw: number; filtered: number; sigma: number; ageSeconds: number }
 interface DiagData {
@@ -37,7 +37,7 @@ export async function initDiagnostics(root: HTMLElement): Promise<void> {
       const tr = h("tr");
       tr.append(h("td", {}, d.nodeNames[node] ?? node), h("td", {}, String(f.raw)), h("td", {}, f.filtered.toFixed(1)),
         h("td", {}, `±${f.sigma.toFixed(1)}`), h("td", {}, `${f.ageSeconds.toFixed(1)} s`));
-      const bar = h("div", { class: "h-2 rounded bg-sky-500" });
+      const bar = h("div", { class: "h-2 rounded-full bg-primary" });
       bar.style.width = `${Math.max(2, Math.min(100, (f.filtered + 100) * 1.6))}%`;
       const td = h("td", { class: "w-40" });
       td.append(bar);
@@ -49,6 +49,8 @@ export async function initDiagnostics(root: HTMLElement): Promise<void> {
       tr.append(h("td", { colspan: "6", class: "muted" }, "Keine aktuellen Messwerte."));
       table.append(tr);
     }
+    const t = table.closest("table");
+    if (t) labelCells(t);
 
     const est = d.estimate;
     if (est?.floorId) {

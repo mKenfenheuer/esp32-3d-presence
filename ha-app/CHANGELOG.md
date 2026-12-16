@@ -2,6 +2,7 @@
 
 ## 0.3.2
 
+- The app's own web UI looks like Home Assistant, like the BLE-Loc page of the integration: Home Assistant colours in light and dark mode, an app header with tabs (a menu like the Home Assistant sidebar on narrow screens), cards, pill buttons, outlined chips and the map colours of the BLE-Loc page. Tables turn into lists on phones, so pages only scroll vertically.
 - Watches that cannot start a pairing themselves, such as a Pebble: *Gerät hinzufügen* now offers both ways for every device with a changing address, *Knoten sendet Kopplungsanfrage* (the node connects and the watch shows the request) and *Gerät koppelt selbst* (Bluetooth settings of the phone). Node pairing also works for devices seen by older node firmware. The pairing node needs firmware 0.3.2: the 0.3.1 build lacked the Bluetooth central role and failed with "konnte das Koppeln nicht starten". Update the nodes on the *Knoten* page; the server picks the strongest node that runs 0.3.2.
 - The nodes' own Bluetooth advertisements ("BLE-Loc") no longer appear in the device search.
 - A pairing no longer picks up the key of a pairing that finished just before.

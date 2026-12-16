@@ -6,7 +6,7 @@
     <h1 class="h1 mb-2">Ersteinrichtung</h1>
     <p class="muted mb-4">Legen Sie das erste Administratorkonto an. Positionsdaten sind personenbezogen, deshalb ist eine Anmeldung Pflicht.</p>
     <form asp-action="Setup" method="post" class="space-y-3">
-        <div asp-validation-summary="All" class="text-sm text-rose-600"></div>
+        <div asp-validation-summary="All" class="text-sm text-error"></div>
         <div>
             <label class="label" asp-for="UserName">Benutzername</label>
             <input class="input" asp-for="UserName" />

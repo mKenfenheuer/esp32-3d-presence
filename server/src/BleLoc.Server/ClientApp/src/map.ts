@@ -34,6 +34,15 @@ export class FloorMap {
     const names = ["plan", "grid", "zones", "rooms", "walls", "nodes", "overlay", "devices", "draft"] as const;
     this.layers = {} as FloorMap["layers"];
     for (const n of names) this.layers[n] = svgEl("g", { "data-layer": n }, this.svg);
+    // Labels keep a fixed screen size like on the BLE-Loc page: CSS scales them by metres per pixel.
+    if (typeof ResizeObserver !== "undefined") new ResizeObserver(() => this.updateScale()).observe(this.svg);
+  }
+
+  private updateScale(): void {
+    const vb = this.svg.viewBox.baseVal;
+    const { width, height } = this.svg.getBoundingClientRect();
+    if (!vb || !vb.width || !width || !height) return;
+    this.svg.style.setProperty("--mpp", String(Math.max(vb.width / width, vb.height / height)));
   }
 
   setGeometry(geometry: Geometry): void {
@@ -51,6 +60,7 @@ export class FloorMap {
     const d = Math.max(floor.depth, 1);
     this.svg.setAttribute("viewBox", `${-MARGIN} ${-MARGIN} ${w + 2 * MARGIN} ${d + 2 * MARGIN}`);
     this.svg.dataset.floor = floor.id;
+    this.updateScale();
     this.render();
   }
 
@@ -87,7 +97,7 @@ export class FloorMap {
     for (const n of this.geometry.nodes) {
       if (n.floorId !== f.id || n.x === null || n.y === null) continue;
       const g = svgEl("g", { "data-node": n.id }, this.layers.nodes);
-      svgEl("rect", { x: n.x - 0.12, y: n.y - 0.12, width: 0.24, height: 0.24, rx: 0.04, class: "map-node" + (n.online ? "" : " offline"), "data-testid": `node-${n.id}` }, g);
+      svgEl("rect", { x: n.x - 0.12, y: n.y - 0.12, width: 0.24, height: 0.24, rx: 0.12, class: "map-node" + (n.online ? "" : " offline"), "data-testid": `node-${n.id}` }, g);
       if (this.showNodeLabels) {
         const t = svgEl("text", { x: n.x, y: n.y - 0.2, "text-anchor": "middle", class: "map-node-label" }, g);
         t.textContent = n.name;
