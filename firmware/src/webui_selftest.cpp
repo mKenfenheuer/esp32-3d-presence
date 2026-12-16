@@ -105,8 +105,8 @@ void stage_unprovisioned() {
   check(r.status == 404, "unknown URL outside the hotspot gives 404");
   r = request("/settings", "ssid=x", nullptr, "http://evil.example");
   check(r.status == 403, "cross-site POST is rejected");
-  r = request("/settings", kSettings);
-  check(r.status == 200 && has(r, "Choose an admin password"), "first setup requires an admin password");
+  // The admin password is optional (BLE-Loc sets it on adoption), so no request here may save
+  // valid settings before the end of the stage: saving restarts the node.
   std::string body = std::string(kSettings) + "&admin=" + kAdmin + "&admin2=other-pass";
   r = request("/settings", body.c_str());
   check(r.status == 200 && has(r, "admin passwords differ"), "mismatching admin passwords are rejected");
@@ -133,7 +133,8 @@ void stage_unprovisioned() {
 void stage_provisioned(const Provisioning& prov) {
   Response r = request("/api/status");
   ESP_LOGI(TAG, "status without login: %d %s", r.status, r.body.c_str());
-  check(r.status == 401, "status needs a login");
+  check(r.status == 200 && has(r, "\"login_required\":true") && has(r, "\"has_key\":true") && !has(r, "\"ssid\""),
+        "status without login shows only the id and the key state");
   r = request("/");
   check(r.status == 200 && has(r, "Admin password") && !has(r, "name=ssid"), "root shows the login page");
   r = request("/settings", "ssid=evil");

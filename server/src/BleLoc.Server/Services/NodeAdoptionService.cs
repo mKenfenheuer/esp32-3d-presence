@@ -45,7 +45,7 @@ public sealed class NodeAdoptionService(
         {
             using var response = await client.GetAsync(new Uri(baseUri, "/api/status"), ct);
             if (response.StatusCode == HttpStatusCode.Unauthorized)
-                return new(null, "Der Knoten hat ein Admin-Passwort und ist damit bereits übernommen. Zum erneuten Einrichten den Knoten zurücksetzen.");
+                return new(null, "Der Knoten verlangt eine Anmeldung (Firmware vor 0.2.2 mit Admin-Passwort). Den Knoten zurücksetzen oder in Home Assistant übernehmen.");
             response.EnsureSuccessStatusCode();
             using var status = JsonDocument.Parse(await response.Content.ReadAsStringAsync(ct));
             var root = status.RootElement;
@@ -88,7 +88,12 @@ public sealed class NodeAdoptionService(
             ["server_port"] = udp.BoundPort.ToString(System.Globalization.CultureInfo.InvariantCulture),
         };
         if (!string.IsNullOrWhiteSpace(name)) form["name"] = name.Trim();
-        if (!string.IsNullOrEmpty(adminPassword)) form["admin"] = adminPassword;
+        if (!string.IsNullOrEmpty(adminPassword))
+        {
+            // Sets the password on a node without one; a node with one checks it (firmware 0.2.2+).
+            form["admin"] = adminPassword;
+            form["current_admin"] = adminPassword;
+        }
         try
         {
             using var response = await client.PostAsync(new Uri(baseUri, "/api/adopt"), new FormUrlEncodedContent(form), ct);
@@ -97,9 +102,12 @@ public sealed class NodeAdoptionService(
                 var error = "";
                 try { error = JsonDocument.Parse(await response.Content.ReadAsStringAsync(ct)).RootElement.GetProperty("error").GetString() ?? ""; }
                 catch (Exception e) when (e is JsonException or KeyNotFoundException or InvalidOperationException) { }
-                return new(null, response.StatusCode == HttpStatusCode.Forbidden
-                    ? "Der Knoten ist bereits übernommen. Zum erneuten Einrichten den Knoten zurücksetzen."
-                    : $"Der Knoten lehnt die Übernahme ab: {error}".TrimEnd(' ', ':'));
+                return new(null, response.StatusCode switch
+                {
+                    HttpStatusCode.Forbidden => "Der Knoten ist bereits übernommen. Zum erneuten Einrichten den Knoten zurücksetzen.",
+                    HttpStatusCode.Unauthorized => "Am Knoten ist ein Admin-Passwort gesetzt (Hotspot-Seite). Bitte dieses Passwort im Feld Admin-Passwort eintragen.",
+                    _ => $"Der Knoten lehnt die Übernahme ab: {error}".TrimEnd(' ', ':'),
+                });
             }
         }
         catch (Exception ex) when (ex is HttpRequestException or TaskCanceledException)

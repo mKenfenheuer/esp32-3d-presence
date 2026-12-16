@@ -1,4 +1,5 @@
 @model NodesViewModel
+@inject BleLoc.Server.Services.FirmwareService FirmwareCatalog
 @{
     ViewData["Title"] = "Knoten";
     string Ago(DateTime? t) => t is null ? "nie" : (DateTime.UtcNow - t.Value).TotalSeconds < 90 ? $"vor {(int)(DateTime.UtcNow - t.Value).TotalSeconds} s" : t.Value.ToLocalTime().ToString("dd.MM. HH:mm");
@@ -20,6 +21,7 @@
                         <input type="hidden" name="host" value="@d.Address" />
                         <input type="hidden" name="port" value="@d.Port" />
                         <input class="input w-40" name="name" placeholder="Name, z. B. Flur" maxlength="32" value="@d.Name" />
+                        <input class="input w-48" name="admin" type="password" autocomplete="new-password" minlength="8" maxlength="63" placeholder="Admin-Passwort (optional)" title="Passwort für die Webseite des Knotens. War auf der Hotspot-Seite schon eines gesetzt, dieses eintragen." />
                         <button class="btn-primary btn-sm" type="submit" data-testid="adopt-@d.Id">Übernehmen</button>
                     </form>
                 </li>
@@ -36,6 +38,7 @@
         <form asp-action="Adopt" method="post" class="flex flex-wrap gap-2" data-testid="adopt-by-ip">
             <input class="input w-44" name="host" placeholder="IP-Adresse, z. B. 192.168.1.50" required />
             <input class="input w-36" name="name" placeholder="Name" maxlength="32" />
+            <input class="input w-48" name="admin" type="password" autocomplete="new-password" minlength="8" maxlength="63" placeholder="Admin-Passwort (optional)" />
             <button class="btn-secondary btn-sm" type="submit">Übernehmen</button>
         </form>
     </details>
@@ -101,8 +104,15 @@
     </div>
 </section>
 <section class="card overflow-x-auto">
+        @{ var updatable = Model.Nodes.Count(r => r.Status?.Online == true && FirmwareCatalog.UpdateFor(r.Status.Board, r.Status.Firmware) is not null); }
         <div class="mb-2 flex flex-wrap items-center justify-between gap-2">
             <h1 class="h1">Knoten</h1>
+            @if (updatable > 0)
+            {
+                <form asp-action="UpdateAll" method="post" data-confirm="Firmware von @updatable Knoten aktualisieren? Jeder Knoten startet dabei einmal neu.">
+                    <button class="btn-primary btn-sm" type="submit" data-testid="update-all">Alle aktualisieren (@updatable)</button>
+                </form>
+            }
         </div>
         <table class="data-table" data-testid="node-table">
             <thead><tr><th>Name</th><th>Status</th><th>Position</th><th>Firmware</th><th>WLAN</th><th>Verlust</th><th>Zuletzt</th><th></th></tr></thead>
@@ -116,7 +126,16 @@
                     <td><div class="font-medium">@(string.IsNullOrEmpty(n.Name) ? n.Id : n.Name)</div><div class="muted font-mono text-xs">@n.Id</div></td>
                     <td><span class="@(online ? "badge-on" : "badge-off")" data-node-status="@n.Id" data-testid="node-status-@n.Id">@(online ? "online" : "offline")</span>@if (!n.Enabled) {<span class="badge-neutral ml-1">deaktiviert</span>}</td>
                     <td data-node-position="@n.Id">@(n.X is null ? "nicht platziert" : $"{row.FloorName} · {n.X:0.0} / {n.Y:0.0} m")</td>
-                    <td>@(s?.Firmware ?? n.Firmware ?? "–")<div class="muted text-xs">@(s?.Board ?? n.Board)</div></td>
+                    <td>
+                        @(s?.Firmware ?? n.Firmware ?? "–")<div class="muted text-xs">@(s?.Board ?? n.Board)</div>
+                        @if (online && FirmwareCatalog.UpdateFor(s!.Board, s.Firmware) is { } offer)
+                        {
+                            <form asp-action="SendCommand" method="post" class="mt-1" data-confirm="Firmware @offer.Version installieren? Der Knoten startet dabei neu.">
+                                <input type="hidden" name="id" value="@n.Id" /><input type="hidden" name="action" value="update-latest" />
+                                <button class="btn-primary btn-sm" type="submit" data-testid="update-@n.Id">Update auf @offer.Version</button>
+                            </form>
+                        }
+                    </td>
                     <td>@(s?.WifiRssi is int w ? $"{w} dBm" : "–")</td>
                     <td>@(s is null ? "–" : $"{s.LossRate * 100:0.0} %")</td>
                     <td>@Ago(s?.LastSeen ?? n.LastSeen)</td>

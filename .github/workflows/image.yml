@@ -1,5 +1,7 @@
 # Publishes the server image for amd64 and arm64 to ghcr.io. The Home Assistant
 # app (ha-app/build.yaml) builds on top of the tag that matches its version.
+# The image carries the node firmware of all boards, which the server offers
+# as OTA updates (firmware/tools/bundle.py).
 name: Server image
 
 on:
@@ -13,10 +15,38 @@ permissions:
   packages: write
 
 jobs:
-  image:
+  firmware:
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.13"
+      - uses: actions/cache@v4
+        with:
+          path: ~/.platformio
+          key: platformio-${{ hashFiles('firmware/platformio.ini') }}
+      - run: pip install --quiet platformio
+      - run: pio run -e nanoc6 -e waveshare-c6-lcd147 -e atoms3lite -e xiao-esp32s3 -e esp32c3 -e esp32poe
+        working-directory: firmware
+      - run: python tools/bundle.py ../server/firmware-bundle
+        working-directory: firmware
+      - uses: actions/upload-artifact@v4
+        with:
+          name: firmware-bundle
+          path: |
+            server/firmware-bundle/*.bin
+            server/firmware-bundle/manifest.json
+
+  image:
+    needs: firmware
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/download-artifact@v4
+        with:
+          name: firmware-bundle
+          path: server/firmware-bundle
       - id: version
         run: |
           echo "version=$(sed -nE 's/^version: *"?([^"]+)"?/\1/p' ha-app/config.yaml)" >> "$GITHUB_OUTPUT"

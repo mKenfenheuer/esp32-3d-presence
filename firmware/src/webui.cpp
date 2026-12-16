@@ -255,12 +255,14 @@ std::string page_main(const char* error) {
   h += "</header>";
 
   if (error) h += std::string("<p class='msg err'>") + html_escape(error) + "</p>";
-  if (first_setup && !s_prov.has_key && s_prov.has_wifi())
-    h += "<p class=msg>This node waits for Home Assistant: confirm the discovered BLE-Loc node there. "
-         "Without Home Assistant, enter the node key and an admin password below.</p>";
-  else if (first_setup && !s_prov.complete())
-    h += "<p class=msg>First setup: add this node id in the BLE-Loc server to get its node key, then fill in "
-         "the form and choose an admin password for this page.</p>";
+  if (!s_prov.has_key && s_prov.has_wifi())
+    h += "<p class=msg>This node is on the WLAN and waits for its adoption: open BLE-Loc, <i>Knoten</i>, and "
+         "click <i>&Uuml;bernehmen</i>, or confirm the discovered node in Home Assistant. Key and server address "
+         "arrive by themselves.</p>";
+  else if (!s_prov.has_key)
+    h += "<p class=msg>First setup: enter only the WLAN and save. The node then joins the WLAN and appears in "
+         "BLE-Loc under <i>Knoten</i> and in Home Assistant; one click there adopts it. Leave the server fields "
+         "empty.</p>";
   else if (first_setup)
     h += "<p class='msg err'>No admin password set: anyone in your network can change this node.</p>";
 
@@ -287,16 +289,17 @@ std::string page_main(const char* error) {
   h += port;
   h += "><label>Node key <small>64 hex characters from the server; HMAC-SHA256 signs every frame</small></label>"
        "<input name=key class=pw type=password maxlength=95 spellcheck=false placeholder=\"";
-  h += s_prov.has_key ? "set, fingerprint " + key_fingerprint() + ", empty keeps it" : std::string("required");
+  h += s_prov.has_key ? "set, fingerprint " + key_fingerprint() + ", empty keeps it"
+                       : std::string("leave empty: BLE-Loc sends it on adoption");
   h += "\"><label>Node name <small>optional, e.g. the room</small></label><input name=name maxlength=32 value=\"";
   h += html_escape(s_prov.name);
   h += "\"></fieldset>";
 
   h += "<fieldset><legend>Access</legend><label>Admin password <small>";
-  h += first_setup ? "required, at least 8 characters" : "empty keeps the current one";
+  h += first_setup ? "optional, at least 8 characters; BLE-Loc or Home Assistant can set it on adoption"
+                   : "empty keeps the current one";
   h += "</small></label><input name=admin class=pw type=password minlength=8 maxlength=63 "
-       "autocomplete=new-password";
-  h += first_setup ? " required>" : ">";
+       "autocomplete=new-password>";
   h += "<label>Repeat admin password</label><input name=admin2 class=pw type=password maxlength=63 "
        "autocomplete=new-password>"
        "<label>Hotspot password <small>WPA2, 8 to 63 characters; empty: ";
@@ -442,8 +445,6 @@ esp_err_t handle_settings(httpd_req_t* req) {
     if (std::strlen(admin) < 8 || std::strlen(admin) > 63)
       return send_html(req, page_main("The admin password needs 8 to 63 characters."));
     if (std::strcmp(admin, admin2) != 0) return send_html(req, page_main("The admin passwords differ."));
-  } else if (!s_prov.has_admin) {
-    return send_html(req, page_main("Choose an admin password."));
   }
 
   form_value(body, "ap_password", value, sizeof(value));
@@ -468,7 +469,9 @@ esp_err_t handle_settings(httpd_req_t* req) {
 #endif
   text += ".</p><p>Afterwards the web UI is at <a href=\"http://" + std::string(network::hostname()) +
           ".local/\">http://" + network::hostname() + ".local/</a>.";
-  if (!p.has_key) text += " The node still needs its node key before it reports to the server.";
+  if (!p.has_key)
+    text += " Then open BLE-Loc, <i>Knoten</i>, and click <i>&Uuml;bernehmen</i> next to this node (or confirm it "
+            "in Home Assistant).";
   text += " If it cannot connect, the hotspot <code>" + std::string(network::status().ap_ssid) +
           "</code> opens again after a minute.</p>";
   esp_err_t err = send_html(req, page_message("Saved", text));
@@ -494,7 +497,13 @@ esp_err_t handle_factory_reset(httpd_req_t* req) {
 }
 
 esp_err_t handle_status(httpd_req_t* req) {
-  if (!authorized(req)) return unauthorized_json(req);
+  if (!authorized(req)) {
+    // Enough for an adoption by the server; network details only after login.
+    return send_json(req, "{\"node_id\":\"" + std::string(s_node_id) + "\",\"board\":\"" BLELOC_BOARD
+                              "\",\"firmware\":\"" + json_escape(esp_app_get_description()->version) +
+                              "\",\"has_key\":" + (s_prov.has_key ? "true" : "false") +
+                              ",\"admin_set\":true,\"login_required\":true}");
+  }
   const network::Status n = network::status();
   const transport::Status t = transport::status();
   char buf[160];
@@ -569,9 +578,19 @@ esp_err_t adopt_reply(httpd_req_t* req, const char* status, const char* error) {
 // unclaimed node (no key, no admin password) accepts it.
 esp_err_t handle_adopt(httpd_req_t* req) {
   if (!same_origin(req)) return forbidden(req);
-  if (s_prov.has_key || s_prov.has_admin) return adopt_reply(req, "403 Forbidden", "already adopted");
+  if (s_prov.has_key) return adopt_reply(req, "403 Forbidden", "already adopted");
   char body[512];
   if (!read_body(req, body, sizeof(body))) return adopt_reply(req, "400 Bad Request", "invalid request");
+  if (s_prov.has_admin && !authorized(req)) {
+    // Someone set an admin password on the hotspot page: the adopter must know it.
+    // Home Assistant sends the password the user types as "admin", BLE-Loc as "current_admin".
+    char current[80];
+    char again[80];
+    form_value(body, "current_admin", current, sizeof(current));
+    form_value(body, "admin", again, sizeof(again));
+    if (!s_prov.check_admin_password(current) && !s_prov.check_admin_password(again))
+      return adopt_reply(req, "401 Unauthorized", "admin password required");
+  }
 
   Provisioning p = s_prov;
   char value[200];
@@ -621,8 +640,8 @@ esp_err_t handle_adopt(httpd_req_t* req) {
 
 void announce_node() {
   mdns_service_remove("_bleloc-node", "_tcp");
-  // A node with an admin password refuses /api/adopt, so it does not offer itself.
-  const char* adopted = (s_prov.has_key || s_prov.has_admin) ? "1" : "0";
+  // Only the node key makes a node adopted; an admin password alone does not.
+  const char* adopted = s_prov.has_key ? "1" : "0";
   mdns_txt_item_t txt[] = {
       {"id", s_node_id},
       {"adopted", adopted},

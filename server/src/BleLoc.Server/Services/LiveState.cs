@@ -21,7 +21,9 @@ public sealed record DeviceDto(
 
 public sealed record RoomDto(string Id, string Name, string FloorId, string? HaAreaId, bool Occupied, int PersonCount, IReadOnlyList<string> Devices);
 
-public sealed record NodeDto(string Id, string Name, string? RoomId, bool Online, string? Firmware, int? WifiRssi, DateTime? LastSeen);
+/// <summary>Node for the API and the live stream. FirmwareLatest is the newest image for its board, if the server has one.</summary>
+public sealed record NodeDto(string Id, string Name, string? RoomId, bool Online, string? Firmware, int? WifiRssi, DateTime? LastSeen,
+    string? Board = null, string? FirmwareLatest = null, bool UpdateAvailable = false);
 
 public sealed record SnapshotDto(InfoDto Server, IReadOnlyList<FloorDto> Floors, IReadOnlyList<RoomDto> Rooms, IReadOnlyList<DeviceDto> Devices, IReadOnlyList<NodeDto> Nodes);
 
@@ -45,12 +47,14 @@ public sealed class LiveState
     private readonly SettingsService _settings;
     private readonly NodeRuntime _runtime;
     private readonly EngineClock _clock;
+    private readonly FirmwareService _firmware;
     private readonly ConcurrentDictionary<string, DeviceEstimate> _estimates = new();
     private readonly ConcurrentDictionary<string, RoomDto> _rooms = new();
     private readonly object _roomLock = new();
 
-    public LiveState(SiteModelProvider site, SettingsService settings, NodeRuntime runtime, EngineClock clock)
+    public LiveState(SiteModelProvider site, SettingsService settings, NodeRuntime runtime, EngineClock clock, FirmwareService firmware)
     {
+        _firmware = firmware;
         _site = site;
         _settings = settings;
         _runtime = runtime;
@@ -140,7 +144,9 @@ public sealed class LiveState
             if (r >= 0) roomId = site.Rooms[r].Id;
         }
         var name = node?.Name ?? (NodeNames.TryGetValue(id, out var n) ? n : id);
-        return new NodeDto(id, name, roomId, s.Online, s.Firmware, s.WifiRssi, s.LastSeen);
+        var latest = _firmware.Latest(s.Board);
+        return new NodeDto(id, name, roomId, s.Online, s.Firmware, s.WifiRssi, s.LastSeen, s.Board, latest?.Version,
+            _firmware.UpdateFor(s.Board, s.Firmware) is not null);
     }
 
     /// <summary>Names of nodes that are not placed yet, maintained by the node controller and startup.</summary>

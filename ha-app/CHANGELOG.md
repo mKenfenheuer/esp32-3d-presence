@@ -1,5 +1,12 @@
 # Changelog
 
+## 0.2.3
+
+- Nodes can be set up on their hotspot page with just the WLAN. Key and admin password are optional there; the node then appears in BLE-Loc under *Knoten* and is adopted with one click (node firmware 0.2.2).
+- A node with an admin password from the hotspot page can still be adopted: enter that password in the *Admin-Passwort* field (BLE-Loc) or in the Home Assistant card.
+- Firmware updates over the air: the server image ships the node firmware for all boards. *Knoten* shows *Update auf x.y.z* per node and *Alle aktualisieren*; the API offers `POST /api/v1/nodes/{id}/update` and reports `board`, `firmware_latest` and `update_available` per node.
+- Node firmware 0.2.2.
+
 ## 0.2.2
 
 - *Identify* for nodes: the BLE-Loc integration adds an *Identify* button to every node, and the server offers `POST /api/v1/nodes/{id}/identify`. The node blinks its status LED, white on boards with an RGB LED.

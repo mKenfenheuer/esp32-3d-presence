@@ -34,6 +34,8 @@ LABEL org.opencontainers.image.title="BLE-Loc server" \
 WORKDIR /app
 COPY --from=build /app ./
 COPY server/scenarios/demo-house.json /app/scenarios/demo-house.json
+# Node firmware per board for OTA updates; CI fills the folder (firmware/tools/bundle.py).
+COPY server/firmware-bundle/ /app/firmware/
 ENV ASPNETCORE_ENVIRONMENT=Production \
     BleLoc__DataDir=/data \
     BleLoc__HttpPort=8080 \

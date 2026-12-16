@@ -48,7 +48,7 @@ public class NodeAdoptionTests(ServerFixture server) : IClassFixture<ServerFixtu
                     Adopted = (await reader.ReadToEndAsync()).Split('&').Select(p => p.Split('=', 2))
                         .ToDictionary(p => WebUtility.UrlDecode(p[0]), p => WebUtility.UrlDecode(p[1]));
                     ctx.Response.StatusCode = AdoptStatus;
-                    body = AdoptStatus == 200 ? "{\"ok\":true}" : "{\"ok\":false,\"error\":\"already adopted\"}";
+                    body = AdoptStatus == 200 ? "{\"ok\":true}" : "{\"ok\":false,\"error\":\"refused\"}";
                 }
                 else ctx.Response.StatusCode = 404;
                 var bytes = Encoding.UTF8.GetBytes(body);
@@ -88,6 +88,7 @@ public class NodeAdoptionTests(ServerFixture server) : IClassFixture<ServerFixtu
         Assert.Equal(server.Udp.BoundPort.ToString(), node.Adopted["server_port"]);
         Assert.Equal("Küche", node.Adopted["name"]);
         Assert.Equal("geheim123", node.Adopted["admin"]);
+        Assert.Equal("geheim123", node.Adopted["current_admin"]);
     }
 
     [Fact]
@@ -107,6 +108,15 @@ public class NodeAdoptionTests(ServerFixture server) : IClassFixture<ServerFixtu
         var result = await Adopt(node);
         Assert.False(result.Ok);
         Assert.Contains("bereits übernommen", result.Error);
+    }
+
+    [Fact]
+    public async Task Node_with_an_admin_password_asks_for_it()
+    {
+        await using var node = new FakeNode { Id = "aabbcc0000a4", AdoptStatus = 401 };
+        var result = await Adopt(node);
+        Assert.False(result.Ok);
+        Assert.Contains("Admin-Passwort", result.Error);
     }
 
     [Fact]

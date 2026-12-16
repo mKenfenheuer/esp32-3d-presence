@@ -166,6 +166,7 @@ public sealed class SettingsController(
             if (firmware.PathFor(fw.FileName) is { } path) System.IO.File.Delete(path);
             db.Firmware.Remove(fw);
             await db.SaveChangesAsync(ct);
+            await firmware.RefreshAsync(ct);
         }
         return RedirectToAction(nameof(Index));
     }

@@ -14,6 +14,8 @@ server/src/BleLoc.Server/[dD]ata/plans/
 server/src/BleLoc.Server/[dD]ata/firmware/
 server/src/BleLoc.Server/wwwroot/css/app.css
 server/src/BleLoc.Server/wwwroot/js/
+server/firmware-bundle/*.bin
+server/firmware-bundle/manifest.json
 
 # Node
 node_modules/

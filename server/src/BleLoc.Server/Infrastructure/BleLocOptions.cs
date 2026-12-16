@@ -16,6 +16,8 @@ public sealed class BleLocOptions
     public bool MdnsEnabled { get; set; } = true;
     /// <summary>Address of the Home Assistant ingress proxy. Requests from it with X-Ingress-Path are trusted.</summary>
     public string IngressProxy { get; set; } = "172.30.32.2";
+    /// <summary>Folder with the firmware images shipped with the server; default: firmware/ next to the binaries.</summary>
+    public string? BundledFirmwareDir { get; set; }
     public SimulationOptions Simulation { get; set; } = new();
     /// <summary>
     /// Optional API key (blk_...) created at start if missing, for automated setups such as

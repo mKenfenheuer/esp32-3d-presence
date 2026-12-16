@@ -178,15 +178,20 @@ public sealed class NodesController(AppDbContext db, NodeRuntime runtime, UdpTra
                 cmd.Action = Protocol.V1.Command.Types.Action.Reboot;
                 break;
             case "update":
+            case "update-latest":
             {
-                var fw = firmwareId is null ? null : await db.Firmware.FindAsync([firmwareId.Value], ct);
-                var status = runtime.Nodes.TryGetValue(id, out var s) ? s : null;
-                if (fw is null) { FlashError("Bitte ein Firmware-Image auswählen."); return RedirectToAction(nameof(Index)); }
-                if (status?.LocalAddress is null) { FlashError("Die Server-Adresse aus Sicht des Knotens ist noch unbekannt."); return RedirectToAction(nameof(Index)); }
-                cmd.Action = Protocol.V1.Command.Types.Action.OtaUpdate;
-                cmd.Url = $"http://{status.LocalAddress}:{HttpContext.Connection.LocalPort}/firmware/{fw.FileName}";
-                cmd.Sha256 = Google.Protobuf.ByteString.CopyFrom(fw.Sha256);
-                break;
+                var updates = HttpContext.RequestServices.GetRequiredService<NodeUpdateService>();
+                FirmwareOffer? image = null;
+                if (action == "update")
+                {
+                    var fw = firmwareId is null ? null : await db.Firmware.FindAsync([firmwareId.Value], ct);
+                    if (fw is null) { FlashError("Bitte ein Firmware-Image auswählen."); return RedirectToAction(nameof(Index)); }
+                    image = new FirmwareOffer(fw.Version, fw.Board, "firmware/" + fw.FileName, fw.Sha256, fw.Size, false);
+                }
+                var result = await updates.StartAsync(id, image, ct);
+                if (result.Ok) Flash($"Update auf {result.Version} gestartet. Der Knoten lädt die Firmware und startet in etwa einer Minute neu.");
+                else FlashError(result.Error!);
+                return RedirectToAction(nameof(Index));
             }
             default:
                 return BadRequest();
@@ -195,7 +200,24 @@ public sealed class NodesController(AppDbContext db, NodeRuntime runtime, UdpTra
         var ack = await udp.SendCommandAsync(id, cmd, ct);
         if (ack is null) FlashError("Der Knoten hat nicht geantwortet.");
         else if (ack.Result != Ack.Types.Result.Ok) FlashError($"Der Knoten meldet: {ack.Result} {ack.Message}");
-        else Flash(action switch { "identify" => "Der Knoten blinkt 10 Sekunden.", "reboot" => "Der Knoten startet neu.", _ => "Das Update wurde gestartet." });
+        else Flash(action == "identify" ? "Der Knoten blinkt 10 Sekunden." : "Der Knoten startet neu.");
+        return RedirectToAction(nameof(Index));
+    }
+
+    /// <summary>Updates every online node for which a newer image exists.</summary>
+    [HttpPost]
+    public async Task<IActionResult> UpdateAll([FromServices] NodeUpdateService updates, [FromServices] FirmwareService firmware, CancellationToken ct)
+    {
+        var due = runtime.Nodes.Where(n => n.Value.Online && firmware.UpdateFor(n.Value.Board, n.Value.Firmware) is not null).Select(n => n.Key).ToList();
+        if (due.Count == 0) { Flash("Alle erreichbaren Knoten haben die neueste Firmware."); return RedirectToAction(nameof(Index)); }
+        var failed = new List<string>();
+        foreach (var id in due)
+        {
+            var result = await updates.StartAsync(id, null, ct);
+            if (!result.Ok) failed.Add($"{id}: {result.Error}");
+        }
+        if (failed.Count == 0) Flash($"Update für {due.Count} Knoten gestartet. Sie starten nacheinander neu.");
+        else FlashError($"Update für {due.Count - failed.Count} von {due.Count} Knoten gestartet. " + string.Join(" ", failed));
         return RedirectToAction(nameof(Index));
     }
 

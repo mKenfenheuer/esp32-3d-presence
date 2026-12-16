@@ -106,6 +106,7 @@ public partial class Program
         builder.Services.AddSingleton<LiveState>();
         builder.Services.AddSingleton<NodeDiscovery>();
         builder.Services.AddScoped<NodeAdoptionService>();
+        builder.Services.AddSingleton<NodeUpdateService>();
         builder.Services.AddSingleton<ApiKeyService>();
         builder.Services.AddSingleton<FirmwareService>();
         builder.Services.AddSingleton<CalibrationService>();
@@ -137,6 +138,8 @@ public partial class Program
         app.MapHub<LiveHub>("/hubs/live");
         app.MapGet("/firmware/{file}", (string file, FirmwareService fw) =>
             fw.PathFor(file) is { } path ? Results.File(path, "application/octet-stream") : Results.NotFound()).AllowAnonymous();
+        app.MapGet("/firmware/bundled/{file}", (string file, FirmwareService fw) =>
+            fw.BundledPathFor(file) is { } path ? Results.File(path, "application/octet-stream") : Results.NotFound()).AllowAnonymous();
         app.MapGet("/healthz", () => Results.Ok("ok")).AllowAnonymous();
         app.MapControllerRoute("default", "{controller=Home}/{action=Index}/{id?}");
         return app;
@@ -175,6 +178,7 @@ public partial class Program
         }
 
         await app.Services.GetRequiredService<SettingsService>().LoadAsync();
+        await app.Services.GetRequiredService<FirmwareService>().RefreshAsync();
         await app.Services.GetRequiredService<SiteModelProvider>().RebuildAsync();
         await SetupRedirectMiddleware.RefreshAsync(app.Services);
     }

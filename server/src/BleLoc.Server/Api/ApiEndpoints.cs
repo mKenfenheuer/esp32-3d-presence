@@ -39,6 +39,7 @@ public static class ApiEndpoints
         });
         api.MapPost("/nodes/{id}/adopt", AdoptNodeAsync);
         api.MapPost("/nodes/{id}/identify", IdentifyNodeAsync);
+        api.MapPost("/nodes/{id}/update", UpdateNodeAsync);
         api.Map("/ws", HandleWebSocketAsync);
     }
 
@@ -57,6 +58,15 @@ public static class ApiEndpoints
         if (ack.Result != BleLoc.Protocol.V1.Ack.Types.Result.Ok)
             return Error($"The node rejected the command: {ack.Result} {ack.Message}".TrimEnd(), StatusCodes.Status409Conflict);
         return Json(new { ok = true, seconds = duration });
+    }
+
+    /// <summary>Starts the update of a node to the newest firmware for its board (202), see docs/api.md.</summary>
+    private static async Task<IResult> UpdateNodeAsync(string id, NodeUpdateService updates, CancellationToken ct)
+    {
+        var result = await updates.StartAsync(id, null, ct);
+        return result.Ok
+            ? Results.Json(new { ok = true, version = result.Version }, LiveState.Json, statusCode: StatusCodes.Status202Accepted)
+            : Error(result.Error!, result.Status);
     }
 
     /// <summary>Creates the node or rotates its key and returns the key for provisioning.</summary>
