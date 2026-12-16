@@ -14,7 +14,7 @@ ROOT = pathlib.Path(__file__).resolve().parent.parent
 HA = pathlib.Path(components.__file__).parent
 MANIFESTS = [ROOT / "custom_components/bleloc/manifest.json"] + [
     HA / name / "manifest.json"
-    for name in ("bluetooth", "bluetooth_adapters", "usb", "network")
+    for name in ("bluetooth", "bluetooth_adapters", "usb", "network", "frontend")
 ]
 
 seen: list[str] = []

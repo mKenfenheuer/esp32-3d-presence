@@ -92,6 +92,27 @@ SNAPSHOT: dict[str, Any] = {
 }
 
 
+SITE: dict[str, Any] = {
+    "floors": [
+        {
+            "id": "eg",
+            "name": "Erdgeschoss",
+            "level": 0,
+            "elevation": 0,
+            "width": 10,
+            "depth": 8,
+            "ha_floor_id": None,
+            "pixels_per_metre": 50,
+            "plan": {"url": "/api/v1/plans/eg?v=plan-1.png", "width": 10, "height": 8},
+            "rooms": [{"id": "kueche", "name": "Küche", "ha_area_id": None, "polygon": [[0, 0], [4, 0], [4, 4], [0, 4]]}],
+            "walls": [],
+            "zones": [],
+        }
+    ],
+    "nodes": [{"id": "aabbccddeeff", "name": "Küche Ost", "floor_id": "eg", "x": 1, "y": 2, "z": 1.2, "online": True}],
+}
+
+
 class FakeBleLocServer:
     """In-process HTTP + WebSocket server on 127.0.0.1."""
 
@@ -107,12 +128,24 @@ class FakeBleLocServer:
         self.adopted_keys: dict[str, str] = {}
         self.identify_requests: list[tuple[str, str]] = []
         self.identify_status = 200
+        self.site: dict[str, Any] = copy.deepcopy(SITE)
+        self.discovered: list[dict[str, Any]] = []
+        self.position_requests: list[tuple[str, dict[str, Any]]] = []
+        self.update_requests: list[str] = []
+        self.discovered_adopt_requests: list[dict[str, Any]] = []
+        self.discovered_adopt_error: str | None = None
         app = web.Application()
         app.router.add_get("/api/v1/info", self._info)
         app.router.add_get("/api/v1/state", self._state)
         app.router.add_get("/api/v1/ws", self._ws)
         app.router.add_post("/api/v1/nodes/{id}/adopt", self._adopt)
         app.router.add_post("/api/v1/nodes/{id}/identify", self._identify)
+        app.router.add_post("/api/v1/nodes/{id}/update", self._update)
+        app.router.add_put("/api/v1/nodes/{id}/position", self._position)
+        app.router.add_get("/api/v1/site", self._site)
+        app.router.add_get("/api/v1/plans/{floor}", self._plan)
+        app.router.add_get("/api/v1/discovered", self._discovered)
+        app.router.add_post("/api/v1/discovered/adopt", self._discovered_adopt)
         self.server = TestServer(app, host="127.0.0.1")
 
     @property
@@ -163,6 +196,45 @@ class FakeBleLocServer:
         seconds = request.query.get("seconds", "10")
         self.identify_requests.append((request.match_info["id"], seconds))
         return web.json_response({"ok": True, "seconds": int(seconds)})
+
+    async def _update(self, request: web.Request) -> web.Response:
+        if not self._authorized(request):
+            return web.Response(status=401)
+        self.update_requests.append(request.match_info["id"])
+        return web.json_response({"ok": True, "version": "9.9.9"}, status=202)
+
+    async def _position(self, request: web.Request) -> web.Response:
+        if not self._authorized(request):
+            return web.Response(status=401)
+        body = await request.json()
+        self.position_requests.append((request.match_info["id"], body))
+        return web.json_response({"ok": True})
+
+    async def _site(self, request: web.Request) -> web.Response:
+        if not self._authorized(request):
+            return web.Response(status=401)
+        return web.json_response(self.site)
+
+    async def _plan(self, request: web.Request) -> web.Response:
+        if not self._authorized(request):
+            return web.Response(status=401)
+        if request.match_info["floor"] != "eg":
+            return web.Response(status=404)
+        return web.Response(body=b"<svg/>", content_type="image/svg+xml")
+
+    async def _discovered(self, request: web.Request) -> web.Response:
+        if not self._authorized(request):
+            return web.Response(status=401)
+        return web.json_response(self.discovered)
+
+    async def _discovered_adopt(self, request: web.Request) -> web.Response:
+        if not self._authorized(request):
+            return web.Response(status=401)
+        body = await request.json()
+        self.discovered_adopt_requests.append(body)
+        if self.discovered_adopt_error:
+            return web.json_response({"error": self.discovered_adopt_error}, status=409)
+        return web.json_response({"ok": True, "id": "a0b1c2d3e4f5"})
 
     async def _ws(self, request: web.Request) -> web.StreamResponse:
         if not self._authorized(request):

@@ -95,6 +95,12 @@ public partial class Program
             o.PayloadSerializerOptions.DictionaryKeyPolicy = JsonNamingPolicy.SnakeCaseLower;
         });
         builder.Services.AddHttpClient();
+        // Request bodies of /api/v1 use snake_case like the responses (LiveState.Json).
+        builder.Services.ConfigureHttpJsonOptions(o =>
+        {
+            o.SerializerOptions.PropertyNamingPolicy = System.Text.Json.JsonNamingPolicy.SnakeCaseLower;
+            o.SerializerOptions.PropertyNameCaseInsensitive = true;
+        });
 
         builder.Services.AddSingleton<EngineClock>();
         builder.Services.AddSingleton<SettingsService>();

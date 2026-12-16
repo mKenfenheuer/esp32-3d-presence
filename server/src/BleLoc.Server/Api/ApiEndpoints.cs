@@ -40,6 +40,14 @@ public static class ApiEndpoints
         api.MapPost("/nodes/{id}/adopt", AdoptNodeAsync);
         api.MapPost("/nodes/{id}/identify", IdentifyNodeAsync);
         api.MapPost("/nodes/{id}/update", UpdateNodeAsync);
+        api.MapPut("/nodes/{id}/position", SetNodePositionAsync);
+        api.MapGet("/site", async (AppDbContext db, NodeRuntime runtime, CancellationToken ct) =>
+            Json(await Services.Ui.GeometryService.LoadAsync(db, runtime, "", ct, planRoute: "/api/v1/plans/")));
+        api.MapGet("/plans/{floorId}", PlanImageAsync);
+        api.MapGet("/discovered", (NodeDiscovery discovery, NodeRuntime runtime) => Json(discovery.Unadopted()
+            .Where(d => !(runtime.Nodes.TryGetValue(d.Id, out var s) && s.Online))
+            .Select(d => new { d.Id, Address = d.Address.ToString(), d.Port, d.Board, d.Firmware, d.Name, d.LastSeen })));
+        api.MapPost("/discovered/adopt", AdoptDiscoveredAsync);
         api.Map("/ws", HandleWebSocketAsync);
     }
 
@@ -58,6 +66,56 @@ public static class ApiEndpoints
         if (ack.Result != BleLoc.Protocol.V1.Ack.Types.Result.Ok)
             return Error($"The node rejected the command: {ack.Result} {ack.Message}".TrimEnd(), StatusCodes.Status409Conflict);
         return Json(new { ok = true, seconds = duration });
+    }
+
+    public sealed record PositionBody(string? FloorId, double? X, double? Y, double? Z);
+    public sealed record AdoptHostBody(string Host, int? Port, string? Name, string? Admin);
+
+    /// <summary>Places a node; floor_id null takes it off the plan. z alone changes only the height.</summary>
+    private static async Task<IResult> SetNodePositionAsync(string id, PositionBody body, AppDbContext db, SiteModelProvider site, CancellationToken ct)
+    {
+        var node = await db.Nodes.FindAsync([id], ct);
+        if (node is null) return Error("Unknown node.", StatusCodes.Status404NotFound);
+        if (body.FloorId is null)
+        {
+            node.FloorId = null;
+            node.X = null;
+            node.Y = null;
+        }
+        else
+        {
+            if (await db.Floors.FindAsync([body.FloorId], ct) is null) return Error("Unknown floor.", StatusCodes.Status404NotFound);
+            if (body.X is not double x || body.Y is not double y || !double.IsFinite(x) || !double.IsFinite(y))
+                return Error("x and y in metres are required.");
+            node.FloorId = body.FloorId;
+            node.X = Math.Round(x, 2);
+            node.Y = Math.Round(y, 2);
+        }
+        if (body.Z is double z)
+        {
+            if (!double.IsFinite(z) || z < 0 || z > 10) return Error("z lies between 0 and 10 m.");
+            node.Z = Math.Round(z, 2);
+        }
+        await db.SaveChangesAsync(ct);
+        site.Invalidate();
+        return Json(new { ok = true });
+    }
+
+    private static async Task<IResult> PlanImageAsync(string floorId, AppDbContext db, IOptions<BleLocOptions> options, CancellationToken ct)
+    {
+        var floor = await db.Floors.FindAsync([floorId], ct);
+        if (floor?.PlanImage is null) return Results.NotFound();
+        var path = Path.Combine(options.Value.DataDir, "plans", Path.GetFileName(floor.PlanImage));
+        if (!File.Exists(path)) return Results.NotFound();
+        if (!new Microsoft.AspNetCore.StaticFiles.FileExtensionContentTypeProvider().TryGetContentType(path, out var type)) type = "application/octet-stream";
+        return Results.File(Path.GetFullPath(path), type);
+    }
+
+    /// <summary>Adopts a node over its HTTP API (found via /discovered or typed in), as the web UI does.</summary>
+    private static async Task<IResult> AdoptDiscoveredAsync(AdoptHostBody body, NodeAdoptionService adoption, CancellationToken ct)
+    {
+        var result = await adoption.AdoptAsync(body.Host ?? "", body.Port ?? 80, body.Name, body.Admin, ct);
+        return result.Ok ? Json(new { ok = true, id = result.NodeId }) : Error(result.Error!, StatusCodes.Status409Conflict);
     }
 
     /// <summary>Starts the update of a node to the newest firmware for its board (202), see docs/api.md.</summary>

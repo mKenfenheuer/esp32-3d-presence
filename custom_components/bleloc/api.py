@@ -99,6 +99,49 @@ class BleLocClient:
         except (aiohttp.ClientError, TimeoutError, ValueError) as err:
             raise BleLocConnectionError(str(err) or type(err).__name__) from err
 
+    async def async_request(
+        self,
+        method: str,
+        path: str,
+        payload: dict[str, Any] | None = None,
+        params: dict[str, str] | None = None,
+    ) -> Any:
+        """Call the API and return the JSON body; errors carry the server's message."""
+        url = f"{self.base_url}{API_PREFIX}{path}"
+        try:
+            async with asyncio.timeout(REQUEST_TIMEOUT * 2):
+                async with self._session.request(
+                    method, url, headers=self._headers, json=payload, params=params
+                ) as resp:
+                    if resp.status in (401, 403):
+                        raise BleLocAuthError(f"API key rejected ({resp.status})")
+                    try:
+                        body = await resp.json(content_type=None)
+                    except ValueError:
+                        body = None
+                    if resp.status >= 400:
+                        message = (
+                            str(body.get("error") or "") if isinstance(body, dict) else ""
+                        )
+                        raise BleLocError(message or f"HTTP {resp.status} for {path}")
+                    return body
+        except (aiohttp.ClientError, TimeoutError) as err:
+            raise BleLocConnectionError(str(err) or type(err).__name__) from err
+
+    async def async_get_bytes(self, path: str) -> tuple[bytes, str] | None:
+        """Return body and content type of a binary resource, None for 404."""
+        url = f"{self.base_url}{API_PREFIX}{path}"
+        try:
+            async with asyncio.timeout(REQUEST_TIMEOUT * 3):
+                async with self._session.get(url, headers=self._headers) as resp:
+                    if resp.status == 404:
+                        return None
+                    if resp.status != 200:
+                        raise BleLocConnectionError(f"HTTP {resp.status} for {path}")
+                    return await resp.read(), resp.content_type
+        except (aiohttp.ClientError, TimeoutError) as err:
+            raise BleLocConnectionError(str(err) or type(err).__name__) from err
+
     async def async_get_info(self) -> dict[str, Any]:
         """Return the Info object."""
         return await self._get("/info")

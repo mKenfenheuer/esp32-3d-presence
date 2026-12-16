@@ -2,6 +2,8 @@
 
 from __future__ import annotations
 
+from collections.abc import Callable
+
 import asyncio
 import json
 import logging
@@ -51,6 +53,7 @@ class BleLocHub:
         self._ws: aiohttp.ClientWebSocketResponse | None = None
         self._backoff = RECONNECT_MIN
         self._area_assigned: set[str] = set()
+        self._listeners: list[Callable[[dict[str, Any]], None]] = []
 
     # ------------------------------------------------------------------ access
 
@@ -169,7 +172,26 @@ class BleLocHub:
 
     # ---------------------------------------------------------------- messages
 
+    @callback
+    def async_add_listener(
+        self, listener: Callable[[dict[str, Any]], None]
+    ) -> Callable[[], None]:
+        """Receive every live message of the server (used by the panel)."""
+        self._listeners.append(listener)
+
+        @callback
+        def remove() -> None:
+            if listener in self._listeners:
+                self._listeners.remove(listener)
+
+        return remove
+
     async def _handle(self, message: dict[str, Any]) -> None:
+        await self._handle_message(message)
+        for listener in list(self._listeners):
+            listener(message)
+
+    async def _handle_message(self, message: dict[str, Any]) -> None:
         msg_type = message.get("type")
         data = message.get("data")
         if msg_type == "snapshot" and isinstance(data, dict):

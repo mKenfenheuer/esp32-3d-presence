@@ -1,6 +1,11 @@
 # Changelog
 
-## 0.2.3
+## 0.3.0
+
+- BLE-Loc page in the Home Assistant sidebar, built like Home Assistant's own pages and usable in the Companion app: live map per floor with devices, accuracy circles and nodes, node and device lists, details with identify, firmware update and position, alerts for offline, new and unplaced nodes and available updates.
+- Place nodes on the map in Home Assistant: drag them, drag them from the list onto the map or tap the spot; height and coordinates in the *Position* tab.
+- Adopt new nodes from Home Assistant: nodes found on the network appear in the list, and *Per IP-Adresse hinzufügen* covers nodes in other subnets.
+- New API endpoints for the page: `GET /api/v1/site`, `GET /api/v1/plans/{floorId}`, `PUT /api/v1/nodes/{id}/position`, `GET /api/v1/discovered`, `POST /api/v1/discovered/adopt`.
 
 - Nodes can be set up on their hotspot page with just the WLAN. Key and admin password are optional there; the node then appears in BLE-Loc under *Knoten* and is adopted with one click (node firmware 0.2.2).
 - A node with an admin password from the hotspot page can still be adopted: enter that password in the *Admin-Passwort* field (BLE-Loc) or in the Home Assistant card.

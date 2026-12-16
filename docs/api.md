@@ -25,6 +25,12 @@ The WebSocket endpoint accepts the same header. Clients that cannot set headers 
 | GET | `/api/v1/devices/{id}/history?from=<iso>&to=<iso>` | `HistoryEntry[]` |
 | POST | `/api/v1/nodes/{id}/adopt` | `AdoptResult` |
 | POST | `/api/v1/nodes/{id}/identify?seconds=10` | `{"ok": true, "seconds": 10}` |
+| POST | `/api/v1/nodes/{id}/update` | HTTP 202 `{"ok": true, "version": "0.2.3"}` |
+| PUT | `/api/v1/nodes/{id}/position` | `{"ok": true}` |
+| GET | `/api/v1/site` | `Site` |
+| GET | `/api/v1/plans/{floorId}` | plan image of the floor |
+| GET | `/api/v1/discovered` | `DiscoveredNode[]` |
+| POST | `/api/v1/discovered/adopt` | `{"ok": true, "id": "<node id>"}` |
 
 ### Adopt a node
 
@@ -43,6 +49,30 @@ An invalid id or name gets HTTP 400 with `{"error": "..."}`. API keys have no sc
 ### Identify a node
 
 `POST /api/v1/nodes/{id}/identify` makes the status LED of the node blink for `seconds` (1 to 120, default 10): white on RGB LEDs, fast blinking on plain LEDs. An offline node gets HTTP 504, a node without a usable LED HTTP 409, both with `{"error": "..."}`.
+
+### Update a node over the air
+
+`POST /api/v1/nodes/{id}/update` sends the newest firmware for the node's board (bundled with the server or uploaded in the web UI). The node downloads it from the server, checks the SHA-256 and restarts. Answers: HTTP 202 when the update starts, 504 for an offline node, 404 without an image for the board, 409 if the node already runs that version.
+
+### Site and node positions
+
+`GET /api/v1/site` returns the floors with rooms, walls and zones and all nodes with their position, all in metres:
+
+```json
+{"floors": [{"id": "eg", "name": "Erdgeschoss", "level": 0, "elevation": 0, "width": 12, "depth": 9,
+             "ha_floor_id": null, "pixels_per_metre": 50,
+             "plan": {"url": "/api/v1/plans/eg?v=plan.png", "width": 12, "height": 9},
+             "rooms": [{"id": "kueche", "name": "Küche", "ha_area_id": "kuche", "polygon": [[0, 0], [4, 0], [4, 4], [0, 4]]}],
+             "walls": [{"id": 1, "x1": 0, "y1": 0, "x2": 12, "y2": 0, "attenuation_db": 3}],
+             "zones": [{"id": 1, "kind": "stairs", "name": "Treppe", "polygon": [[8, 5], [12, 5], [12, 9], [8, 9]]}]}],
+ "nodes": [{"id": "aabbccddeeff", "name": "Küche Ost", "floor_id": "eg", "x": 1.0, "y": 2.0, "z": 1.2, "online": true}]}
+```
+
+`PUT /api/v1/nodes/{id}/position` with `{"floor_id": "eg", "x": 1.0, "y": 2.0, "z": 1.2}` places or moves a node; `{"floor_id": null}` takes it off the plan. `z` is the mounting height above the floor, 0 to 10 m. The plan image of a floor comes from `GET /api/v1/plans/{floorId}`.
+
+### Nodes waiting for adoption
+
+Nodes without a key announce `_bleloc-node._tcp` over mDNS. `GET /api/v1/discovered` lists the ones the server has seen in the last 3 minutes: `{"id", "address", "port", "board", "firmware", "name", "last_seen"}`. `POST /api/v1/discovered/adopt` with `{"host": "10.0.0.7", "port": 80, "name": "Flur", "admin": "…"}` adopts a node over its HTTP API: the server creates the key and sends it to the node together with its own address. `host` can also be a host name such as `bleloc-57926c.local`; `admin` is needed only if the node has an admin password. Failures answer HTTP 409 with `{"error": "..."}`.
 
 ## WebSocket
 

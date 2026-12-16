@@ -7,11 +7,17 @@ from homeassistant.const import CONF_API_KEY, CONF_HOST, CONF_PORT, Platform
 from homeassistant.core import HomeAssistant
 from homeassistant.exceptions import ConfigEntryAuthFailed, ConfigEntryNotReady
 from homeassistant.helpers import device_registry as dr
+from homeassistant.helpers import config_validation as cv
 from homeassistant.helpers.aiohttp_client import async_get_clientsession
+from homeassistant.helpers.typing import ConfigType
+from homeassistant.loader import async_get_integration
 
 from .api import BleLocAuthError, BleLocClient, BleLocConnectionError
 from .const import DEFAULT_NAME, DOMAIN
 from .hub import BleLocHub
+from .panel import async_register_panel, async_remove_panel, async_setup_panel_backend
+
+CONFIG_SCHEMA = cv.config_entry_only_config_schema(DOMAIN)
 
 PLATFORMS: list[Platform] = [
     Platform.BINARY_SENSOR,
@@ -21,6 +27,12 @@ PLATFORMS: list[Platform] = [
 ]
 
 type BleLocConfigEntry = ConfigEntry[BleLocHub]
+
+
+async def async_setup(hass: HomeAssistant, config: ConfigType) -> bool:
+    """Register the panel backend (static files, WebSocket commands) once."""
+    await async_setup_panel_backend(hass)
+    return True
 
 
 async def async_setup_entry(hass: HomeAssistant, entry: BleLocConfigEntry) -> bool:
@@ -56,9 +68,19 @@ async def async_setup_entry(hass: HomeAssistant, entry: BleLocConfigEntry) -> bo
     hub.async_assign_room_areas()
     hub.async_start()
     entry.async_on_unload(hub.async_stop)
+    integration = await async_get_integration(hass, DOMAIN)
+    await async_register_panel(hass, str(integration.version))
     return True
 
 
 async def async_unload_entry(hass: HomeAssistant, entry: BleLocConfigEntry) -> bool:
     """Unload a config entry."""
-    return await hass.config_entries.async_unload_platforms(entry, PLATFORMS)
+    unloaded = await hass.config_entries.async_unload_platforms(entry, PLATFORMS)
+    others = [
+        e
+        for e in hass.config_entries.async_loaded_entries(DOMAIN)
+        if e.entry_id != entry.entry_id
+    ]
+    if unloaded and not others:
+        async_remove_panel(hass)
+    return unloaded

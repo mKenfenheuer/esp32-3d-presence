@@ -16,7 +16,7 @@ public sealed record Geometry(IReadOnlyList<GeoFloor> Floors, IReadOnlyList<GeoN
 /// <summary>Floor plan geometry for the SVG maps of the web UI (metres, camelCase JSON).</summary>
 public static class GeometryService
 {
-    public static async Task<Geometry> LoadAsync(AppDbContext db, Transport.NodeRuntime runtime, string pathBase, CancellationToken ct = default)
+    public static async Task<Geometry> LoadAsync(AppDbContext db, Transport.NodeRuntime runtime, string pathBase, CancellationToken ct = default, string planRoute = "/Home/Plan/")
     {
         var floors = await db.Floors.AsNoTracking().Include(f => f.Rooms).Include(f => f.Walls).Include(f => f.Zones)
             .OrderBy(f => f.Level).ThenBy(f => f.SortOrder).ThenBy(f => f.Name).ToListAsync(ct);
@@ -28,7 +28,7 @@ public static class GeometryService
             var width = hasPlan ? f.PlanWidthPx / f.PixelsPerMetre : f.WidthM;
             var depth = hasPlan ? f.PlanHeightPx / f.PixelsPerMetre : f.DepthM;
             return new GeoFloor(f.Id, f.Name, f.Level, f.Elevation, Math.Round(width, 3), Math.Round(depth, 3), f.HaFloorId, f.PixelsPerMetre,
-                hasPlan ? new GeoPlan($"{pathBase}/Home/Plan/{Uri.EscapeDataString(f.Id)}?v={Uri.EscapeDataString(f.PlanImage!)}", width, depth) : null,
+                hasPlan ? new GeoPlan($"{pathBase}{planRoute}{Uri.EscapeDataString(f.Id)}?v={Uri.EscapeDataString(f.PlanImage!)}", width, depth) : null,
                 f.Rooms.OrderBy(r => r.Name).Select(r => new GeoRoom(r.Id, r.Name, r.HaAreaId, r.Polygon.Select(p => new[] { p.X, p.Y }).ToArray())).ToList(),
                 f.Walls.OrderBy(w => w.Id).Select(w => new GeoWall(w.Id, w.X1, w.Y1, w.X2, w.Y2, w.AttenuationDb)).ToList(),
                 f.Zones.OrderBy(z => z.Id).Select(z => new GeoZone(z.Id, z.Kind == ZoneKind.Passage ? "passage" : "stairs", z.Name, z.Polygon.Select(p => new[] { p.X, p.Y }).ToArray())).ToList());
