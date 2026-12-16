@@ -1,0 +1,247 @@
+"""Push hub: keeps the server state and the live WebSocket connection."""
+
+from __future__ import annotations
+
+import asyncio
+import json
+import logging
+from typing import Any
+
+import aiohttp
+
+from homeassistant.config_entries import ConfigEntry
+from homeassistant.core import HomeAssistant, callback
+from homeassistant.helpers import area_registry as ar, device_registry as dr
+from homeassistant.helpers.dispatcher import async_dispatcher_send
+
+from .api import BleLocAuthError, BleLocClient, BleLocConnectionError, BleLocError
+from .const import (
+    DOMAIN,
+    KIND_DEVICE,
+    KIND_NODE,
+    KIND_ROOM,
+    KINDS,
+    RECONNECT_MAX,
+    RECONNECT_MIN,
+    signal_connection,
+    signal_new,
+    signal_update,
+)
+
+_LOGGER = logging.getLogger(__name__)
+
+_SNAPSHOT_KEYS = {KIND_DEVICE: "devices", KIND_ROOM: "rooms", KIND_NODE: "nodes"}
+
+
+class BleLocHub:
+    """State of one BLE-Loc server, fed by snapshot and live events."""
+
+    def __init__(
+        self, hass: HomeAssistant, entry: ConfigEntry, client: BleLocClient
+    ) -> None:
+        self.hass = hass
+        self.entry = entry
+        self.client = client
+        self.info: dict[str, Any] = {}
+        self.floors: dict[str, dict[str, Any]] = {}
+        self.objects: dict[str, dict[str, dict[str, Any]]] = {k: {} for k in KINDS}
+        self.connected = False
+        self.server_device_id: str | None = None
+        self._task: asyncio.Task[None] | None = None
+        self._ws: aiohttp.ClientWebSocketResponse | None = None
+        self._backoff = RECONNECT_MIN
+        self._area_assigned: set[str] = set()
+
+    # ------------------------------------------------------------------ access
+
+    @property
+    def server_id(self) -> str:
+        """Server id from Info."""
+        return str(self.info.get("id") or self.entry.unique_id or self.entry.entry_id)
+
+    def get(self, kind: str, object_id: str) -> dict[str, Any] | None:
+        """Return the current object or None if it no longer exists."""
+        return self.objects[kind].get(object_id)
+
+    def room_name(self, room_id: str | None) -> str | None:
+        """Return the name of a room id."""
+        if room_id is None:
+            return None
+        room = self.objects[KIND_ROOM].get(room_id)
+        return room.get("name") if room else None
+
+    # --------------------------------------------------------------- lifecycle
+
+    async def async_setup(self) -> None:
+        """Load the initial snapshot. Raises BleLocAuthError/BleLocConnectionError."""
+        snapshot = await self.client.async_get_state()
+        self._apply_snapshot(snapshot, notify=False)
+        # The REST snapshot is current; the WebSocket keeps it current from here.
+        self.connected = True
+
+    @callback
+    def async_start(self) -> None:
+        """Start the WebSocket loop as a background task of the entry."""
+        self._task = self.entry.async_create_background_task(
+            self.hass, self._run(), name=f"bleloc websocket {self.entry.title}"
+        )
+
+    async def async_stop(self) -> None:
+        """Stop the WebSocket loop."""
+        if self._ws is not None and not self._ws.closed:
+            await self._ws.close()
+        if self._task is not None:
+            self._task.cancel()
+            try:
+                await self._task
+            except asyncio.CancelledError:
+                pass
+            self._task = None
+
+    async def _run(self) -> None:
+        while True:
+            try:
+                await self._listen()
+            except BleLocAuthError:
+                _LOGGER.warning("BLE-Loc server rejected the API key, starting reauth")
+                self._set_connected(False)
+                self.entry.async_start_reauth(self.hass)
+                return
+            except (BleLocConnectionError, aiohttp.ClientError, TimeoutError) as err:
+                _LOGGER.debug("BLE-Loc connection lost: %s", err)
+            except asyncio.CancelledError:
+                raise
+            except Exception:
+                _LOGGER.exception("Unexpected error in BLE-Loc connection")
+            self._set_connected(False)
+            delay = self._backoff
+            self._backoff = min(self._backoff * 2, RECONNECT_MAX)
+            _LOGGER.debug("Reconnecting to BLE-Loc in %.0f s", delay)
+            await asyncio.sleep(delay)
+
+    async def _listen(self) -> None:
+        self._ws = ws = await self.client.async_ws_connect()
+        try:
+            async for msg in ws:
+                if msg.type == aiohttp.WSMsgType.TEXT:
+                    try:
+                        data = json.loads(msg.data)
+                    except ValueError:
+                        _LOGGER.debug("Ignoring invalid message: %s", msg.data)
+                        continue
+                    await self._handle(data)
+                elif msg.type in (
+                    aiohttp.WSMsgType.ERROR,
+                    aiohttp.WSMsgType.CLOSE,
+                    aiohttp.WSMsgType.CLOSED,
+                    aiohttp.WSMsgType.CLOSING,
+                ):
+                    break
+        finally:
+            if not ws.closed:
+                await ws.close()
+            self._ws = None
+        raise BleLocConnectionError("WebSocket closed")
+
+    @callback
+    def async_assign_room_areas(self) -> None:
+        """Put each room device into the Home Assistant area named by ha_area_id.
+
+        Only devices without an area are changed, so a manual assignment wins.
+        Runs after the entities exist, which keeps entity ids free of the area name.
+        """
+        dev_reg = dr.async_get(self.hass)
+        area_reg = ar.async_get(self.hass)
+        for room_id, room in self.objects[KIND_ROOM].items():
+            area_id = room.get("ha_area_id")
+            if not area_id or area_reg.async_get_area(area_id) is None:
+                continue
+            device = dev_reg.async_get_device_by_identifier(
+                (DOMAIN, f"{self.server_id}_{KIND_ROOM}_{room_id}"),
+                self.entry.entry_id,
+            )
+            if device is None or device.area_id is not None:
+                continue
+            if room_id in self._area_assigned:
+                continue
+            self._area_assigned.add(room_id)
+            dev_reg.async_update_device(device.id, area_id=area_id)
+
+    # ---------------------------------------------------------------- messages
+
+    async def _handle(self, message: dict[str, Any]) -> None:
+        msg_type = message.get("type")
+        data = message.get("data")
+        if msg_type == "snapshot" and isinstance(data, dict):
+            self._apply_snapshot(data, notify=True)
+            self._backoff = RECONNECT_MIN
+            self._set_connected(True)
+            self.async_assign_room_areas()
+        elif msg_type in KINDS and isinstance(data, dict) and "id" in data:
+            self._apply_object(msg_type, data)
+        elif msg_type == "removed" and isinstance(data, dict):
+            kind, object_id = data.get("kind"), data.get("id")
+            if kind in KINDS and object_id is not None:
+                if self.objects[kind].pop(str(object_id), None) is not None:
+                    async_dispatcher_send(
+                        self.hass,
+                        signal_update(self.entry.entry_id, kind, str(object_id)),
+                    )
+        elif msg_type == "config_changed":
+            try:
+                snapshot = await self.client.async_get_state()
+            except BleLocError as err:
+                _LOGGER.debug("Reloading snapshot failed: %s", err)
+                return
+            self._apply_snapshot(snapshot, notify=True)
+            self.async_assign_room_areas()
+        else:
+            _LOGGER.debug("Ignoring message type %s", msg_type)
+
+    @callback
+    def _apply_object(self, kind: str, data: dict[str, Any]) -> None:
+        object_id = str(data["id"])
+        is_new = object_id not in self.objects[kind]
+        self.objects[kind][object_id] = data
+        entry_id = self.entry.entry_id
+        if is_new:
+            async_dispatcher_send(self.hass, signal_new(entry_id, kind), [object_id])
+        async_dispatcher_send(self.hass, signal_update(entry_id, kind, object_id))
+        # Device room names depend on rooms; refresh devices when a room is renamed.
+        if kind == KIND_ROOM:
+            self.async_assign_room_areas()
+        if kind == KIND_ROOM and not is_new:
+            for device_id, device in self.objects[KIND_DEVICE].items():
+                if device.get("room_id") == object_id:
+                    async_dispatcher_send(
+                        self.hass, signal_update(entry_id, KIND_DEVICE, device_id)
+                    )
+
+    @callback
+    def _apply_snapshot(self, snapshot: dict[str, Any], *, notify: bool) -> None:
+        if isinstance(snapshot.get("server"), dict):
+            self.info = snapshot["server"]
+        self.floors = {
+            str(f["id"]): f for f in snapshot.get("floors") or [] if "id" in f
+        }
+        entry_id = self.entry.entry_id
+        for kind, key in _SNAPSHOT_KEYS.items():
+            new_objects = {
+                str(o["id"]): o for o in snapshot.get(key) or [] if "id" in o
+            }
+            old_ids = set(self.objects[kind])
+            self.objects[kind] = new_objects
+            if not notify:
+                continue
+            added = [oid for oid in new_objects if oid not in old_ids]
+            if added:
+                async_dispatcher_send(self.hass, signal_new(entry_id, kind), added)
+            for oid in old_ids | set(new_objects):
+                async_dispatcher_send(self.hass, signal_update(entry_id, kind, oid))
+
+    @callback
+    def _set_connected(self, connected: bool) -> None:
+        if self.connected == connected:
+            return
+        self.connected = connected
+        async_dispatcher_send(self.hass, signal_connection(self.entry.entry_id))

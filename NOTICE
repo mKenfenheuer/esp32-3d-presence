@@ -1,0 +1,11 @@
+BLE-Loc
+Copyright 2026 Max Kenfenheuer
+
+This product is licensed under the Apache License, Version 2.0 (see LICENSE).
+
+The firmware is a clean-room implementation. It contains no code from the
+ESPresense firmware (AGPL-3.0); concepts such as the device id categories and
+the default path loss values follow the public ESPresense documentation.
+
+No code from ESPresense-companion (Apache-2.0) is included at this time. If
+parts of it are adopted, add its copyright and license notice here.

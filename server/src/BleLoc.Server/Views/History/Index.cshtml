@@ -1,0 +1,62 @@
+@model HistoryViewModel
+@{
+    ViewData["Title"] = "Historie";
+    string Local(DateTime utc) => DateTime.SpecifyKind(utc, DateTimeKind.Utc).ToLocalTime().ToString("yyyy-MM-ddTHH:mm");
+    string Duration(TimeSpan d) => d.TotalHours >= 1 ? $"{(int)d.TotalHours} h {d.Minutes} min" : d.TotalMinutes >= 1 ? $"{(int)d.TotalMinutes} min" : $"{(int)d.TotalSeconds} s";
+    var total = Math.Max(1, (Model.To - Model.From).TotalSeconds);
+    var palette = new[] { "bg-sky-500", "bg-emerald-500", "bg-amber-500", "bg-fuchsia-500", "bg-rose-500", "bg-indigo-500", "bg-teal-500", "bg-lime-500" };
+    var roomColors = Model.Stays.Select(s => s.RoomId ?? "").Distinct().Select((r, i) => (r, palette[i % palette.Length])).ToDictionary(x => x.r, x => x.Item2);
+}
+<h1 class="h1 mb-3">Historie</h1>
+<form method="get" class="card mb-4 flex flex-wrap items-end gap-2" data-testid="history-filter">
+    <div>
+        <label class="label">Gerät</label>
+        <select class="input w-56" name="deviceId" data-testid="history-device">
+            @foreach (var d in Model.Devices) { <option value="@d.Id" selected="@(d.Id == Model.DeviceId)">@d.Name@(d.HistoryEnabled ? "" : " (Historie aus)")</option> }
+        </select>
+    </div>
+    <div><label class="label">Von</label><input class="input" type="datetime-local" name="from" value="@Local(Model.From)" /></div>
+    <div><label class="label">Bis</label><input class="input" type="datetime-local" name="to" value="@Local(Model.To)" /></div>
+    <button class="btn-primary" type="submit">Anzeigen</button>
+</form>
+
+<div class="grid gap-4 xl:grid-cols-[1fr_26rem]">
+    <section class="card" data-module="history" data-device="@Model.DeviceId" data-from="@Model.From.ToString("O")" data-to="@Model.To.ToString("O")">
+        <div class="mb-2 flex flex-wrap items-center gap-2">
+            <button type="button" class="btn-primary" data-play data-testid="playback-play">Wiedergabe</button>
+            <label class="muted flex items-center gap-1">Tempo <input type="range" min="1" max="120" value="30" data-speed /> <span data-speed-label></span></label>
+            <span class="muted" data-testid="playback-time" data-time></span>
+            <span class="muted ml-auto"><span data-sample-count>0</span> Positionen</span>
+        </div>
+        <input type="range" class="mb-2 w-full" data-seek data-testid="playback-seek" />
+        <partial name="_MapPanel" />
+    </section>
+    <section class="card">
+        <h2 class="h2 mb-2">Aufenthalte</h2>
+        @if (Model.Stays.Count == 0)
+        {
+            <p class="muted" data-testid="timeline-empty">Keine Aufenthalte im gewählten Zeitraum.</p>
+        }
+        else
+        {
+            <div class="relative mb-3 h-4 w-full overflow-hidden rounded bg-slate-200 dark:bg-slate-700" data-testid="timeline-bar">
+                @foreach (var s in Model.Stays)
+                {
+                    var start = Math.Clamp((s.From - Model.From).TotalSeconds / total * 100, 0, 100);
+                    var end = Math.Clamp((s.To - Model.From).TotalSeconds / total * 100, 0, 100);
+                    <div class="@roomColors[s.RoomId ?? ""] absolute top-0 h-full" style="left:@start.ToString("0.###", System.Globalization.CultureInfo.InvariantCulture)%;width:@Math.Max(0.3, end - start).ToString("0.###", System.Globalization.CultureInfo.InvariantCulture)%" title="@(s.RoomId is null ? "" : Model.RoomNames.GetValueOrDefault(s.RoomId))"></div>
+                }
+            </div>
+            <ol class="max-h-[32rem] divide-y divide-slate-100 overflow-y-auto text-sm dark:divide-slate-700" data-testid="timeline">
+                @foreach (var s in Model.Stays)
+                {
+                    <li class="flex items-center justify-between py-1.5" data-testid="stay">
+                        <span class="flex items-center gap-2"><span class="inline-block h-2.5 w-2.5 rounded-full @roomColors[s.RoomId ?? ""]"></span>@(s.RoomId is null ? "außerhalb der Räume" : Model.RoomNames.GetValueOrDefault(s.RoomId, s.RoomId))
+                            <span class="muted">@(s.FloorId is null ? "" : Model.FloorNames.GetValueOrDefault(s.FloorId))</span></span>
+                        <span class="muted">@DateTime.SpecifyKind(s.From, DateTimeKind.Utc).ToLocalTime().ToString("dd.MM. HH:mm:ss") · @Duration(s.To - s.From)</span>
+                    </li>
+                }
+            </ol>
+        }
+    </section>
+</div>

@@ -1,0 +1,294 @@
+// SPDX-License-Identifier: Apache-2.0
+#include "enroll.h"
+
+#include <atomic>
+#include <cstring>
+
+#include "ble_scanner.h"
+#include "esp_log.h"
+#include "esp_timer.h"
+#include "host/ble_hs.h"
+#include "host/ble_store.h"
+#include "irk.h"
+#include "services/gap/ble_svc_gap.h"
+#include "util.h"
+
+static const char* TAG = "enroll";
+
+namespace enroll {
+namespace {
+
+constexpr uint16_t kAppearanceKeyboard = 0x03C1;
+constexpr uint16_t kUuidHidService = 0x1812;
+
+std::atomic<bool> s_active{false};
+Callback s_callback = nullptr;
+uint16_t s_conn = BLE_HS_CONN_HANDLE_NONE;
+bool s_done = false;
+ble_addr_t s_peer = {};
+char s_name[33] = "BLE-Loc Enroll";
+esp_timer_handle_t s_timeout_timer = nullptr;
+esp_timer_handle_t s_finish_timer = nullptr;
+
+// ---------------------------------------------------------------- GATT (HID over GATT)
+// Reading the report map or the report needs an encrypted link, which makes
+// the phone pair and distribute its keys.
+
+struct Blob {
+  const uint8_t* data;
+  uint16_t len;
+};
+
+const uint8_t kHidInfo[4] = {0x11, 0x01, 0x00, 0x02};  // HID 1.11, no country, normally connectable
+const uint8_t kReportMap[] = {
+    0x05, 0x01, 0x09, 0x06, 0xA1, 0x01, 0x85, 0x01,  // Generic Desktop, Keyboard, Report ID 1
+    0x05, 0x07, 0x19, 0xE0, 0x29, 0xE7, 0x15, 0x00, 0x25, 0x01, 0x75, 0x01, 0x95, 0x08,
+    0x81, 0x02,                                      // modifier byte
+    0x95, 0x01, 0x75, 0x08, 0x81, 0x01,              // reserved byte
+    0x95, 0x06, 0x75, 0x08, 0x15, 0x00, 0x25, 0x65, 0x05, 0x07, 0x19, 0x00, 0x29, 0x65,
+    0x81, 0x00,                                      // six key codes
+    0xC0};
+const uint8_t kReport[8] = {0};
+const uint8_t kReportRef[2] = {0x01, 0x01};  // report id 1, input
+uint8_t s_protocol_mode = 0x01;               // report protocol
+
+const Blob kHidInfoBlob = {kHidInfo, sizeof(kHidInfo)};
+const Blob kReportMapBlob = {kReportMap, sizeof(kReportMap)};
+const Blob kReportBlob = {kReport, sizeof(kReport)};
+const Blob kReportRefBlob = {kReportRef, sizeof(kReportRef)};
+const Blob kProtocolModeBlob = {&s_protocol_mode, 1};
+
+int access_blob(uint16_t, uint16_t, ble_gatt_access_ctxt* ctxt, void* arg) {
+  const Blob* blob = static_cast<const Blob*>(arg);
+  switch (ctxt->op) {
+    case BLE_GATT_ACCESS_OP_READ_CHR:
+    case BLE_GATT_ACCESS_OP_READ_DSC:
+      return os_mbuf_append(ctxt->om, blob->data, blob->len) == 0 ? 0 : BLE_ATT_ERR_INSUFFICIENT_RES;
+    case BLE_GATT_ACCESS_OP_WRITE_CHR:
+      return 0;  // control point and protocol mode writes are accepted and ignored
+    default:
+      return BLE_ATT_ERR_UNLIKELY;
+  }
+}
+
+ble_uuid16_t uuid16(uint16_t value) {
+  ble_uuid16_t u;
+  u.u.type = BLE_UUID_TYPE_16;
+  u.value = value;
+  return u;
+}
+
+ble_uuid16_t s_uuid_service, s_uuid_info, s_uuid_map, s_uuid_report, s_uuid_mode, s_uuid_ctrl, s_uuid_ref;
+ble_gatt_dsc_def s_report_dscs[2];
+ble_gatt_chr_def s_chrs[6];
+ble_gatt_svc_def s_svcs[2];
+
+void build_services() {
+  s_uuid_service = uuid16(kUuidHidService);
+  s_uuid_info = uuid16(0x2A4A);
+  s_uuid_map = uuid16(0x2A4B);
+  s_uuid_report = uuid16(0x2A4D);
+  s_uuid_mode = uuid16(0x2A4E);
+  s_uuid_ctrl = uuid16(0x2A4C);
+  s_uuid_ref = uuid16(0x2908);
+
+  std::memset(s_report_dscs, 0, sizeof(s_report_dscs));
+  s_report_dscs[0].uuid = &s_uuid_ref.u;
+  s_report_dscs[0].att_flags = BLE_ATT_F_READ | BLE_ATT_F_READ_ENC;
+  s_report_dscs[0].access_cb = access_blob;
+  s_report_dscs[0].arg = const_cast<Blob*>(&kReportRefBlob);
+
+  std::memset(s_chrs, 0, sizeof(s_chrs));
+  s_chrs[0].uuid = &s_uuid_info.u;
+  s_chrs[0].access_cb = access_blob;
+  s_chrs[0].arg = const_cast<Blob*>(&kHidInfoBlob);
+  s_chrs[0].flags = BLE_GATT_CHR_F_READ;
+
+  s_chrs[1].uuid = &s_uuid_map.u;
+  s_chrs[1].access_cb = access_blob;
+  s_chrs[1].arg = const_cast<Blob*>(&kReportMapBlob);
+  s_chrs[1].flags = BLE_GATT_CHR_F_READ | BLE_GATT_CHR_F_READ_ENC;
+
+  s_chrs[2].uuid = &s_uuid_report.u;
+  s_chrs[2].access_cb = access_blob;
+  s_chrs[2].arg = const_cast<Blob*>(&kReportBlob);
+  s_chrs[2].descriptors = s_report_dscs;
+  s_chrs[2].flags = BLE_GATT_CHR_F_READ | BLE_GATT_CHR_F_READ_ENC | BLE_GATT_CHR_F_NOTIFY;
+
+  s_chrs[3].uuid = &s_uuid_mode.u;
+  s_chrs[3].access_cb = access_blob;
+  s_chrs[3].arg = const_cast<Blob*>(&kProtocolModeBlob);
+  s_chrs[3].flags = BLE_GATT_CHR_F_READ | BLE_GATT_CHR_F_WRITE_NO_RSP;
+
+  s_chrs[4].uuid = &s_uuid_ctrl.u;
+  s_chrs[4].access_cb = access_blob;
+  s_chrs[4].arg = const_cast<Blob*>(&kHidInfoBlob);
+  s_chrs[4].flags = BLE_GATT_CHR_F_WRITE_NO_RSP;
+  // s_chrs[5] stays zero: terminator
+
+  std::memset(s_svcs, 0, sizeof(s_svcs));
+  s_svcs[0].type = BLE_GATT_SVC_TYPE_PRIMARY;
+  s_svcs[0].uuid = &s_uuid_service.u;
+  s_svcs[0].characteristics = s_chrs;
+}
+
+// ---------------------------------------------------------------- GAP
+
+int gap_event(ble_gap_event* ev, void*);
+
+int start_advertising() {
+  ble_hs_adv_fields fields = {};
+  fields.flags = BLE_HS_ADV_F_DISC_GEN | BLE_HS_ADV_F_BREDR_UNSUP;
+  fields.appearance = kAppearanceKeyboard;
+  fields.appearance_is_present = 1;
+  ble_uuid16_t svc = uuid16(kUuidHidService);
+  fields.uuids16 = &svc;
+  fields.num_uuids16 = 1;
+  fields.uuids16_is_complete = 1;
+  int rc = ble_gap_adv_set_fields(&fields);
+  if (rc != 0) return rc;
+
+  ble_hs_adv_fields rsp = {};
+  rsp.name = reinterpret_cast<const uint8_t*>(s_name);
+  rsp.name_len = static_cast<uint8_t>(std::strlen(s_name));
+  rsp.name_is_complete = 1;
+  rc = ble_gap_adv_rsp_set_fields(&rsp);
+  if (rc != 0) return rc;
+
+  ble_gap_adv_params ap = {};
+  ap.conn_mode = BLE_GAP_CONN_MODE_UND;
+  ap.disc_mode = BLE_GAP_DISC_MODE_GEN;
+  ap.itvl_min = 48;  // 30 ms: quick to find in the phone's Bluetooth list
+  ap.itvl_max = 80;
+  return ble_gap_adv_start(ble::own_addr_type(), nullptr, BLE_HS_FOREVER, &ap, gap_event, nullptr);
+}
+
+void finish(void*) {
+  if (s_conn != BLE_HS_CONN_HANDLE_NONE) ble_gap_terminate(s_conn, BLE_ERR_REM_USER_CONN_TERM);
+  stop();
+}
+
+void on_encrypted(uint16_t conn) {
+  ble_gap_conn_desc desc;
+  if (ble_gap_conn_find(conn, &desc) != 0) return;
+  ble_store_key_sec key = {};
+  key.peer_addr = desc.peer_id_addr;
+  ble_store_value_sec value = {};
+  if (ble_store_read_peer_sec(&key, &value) != 0 || !value.irk_present) {
+    ESP_LOGW(TAG, "peer bonded without IRK (no private address in use?)");
+    return;
+  }
+  uint8_t irk[16];
+  uint8_t addr[6];
+  bleloc::reverse_bytes(value.irk, irk, 16);  // NimBLE stores keys LSB first
+  bleloc::reverse_bytes(desc.peer_id_addr.val, addr, 6);
+  s_peer = desc.peer_id_addr;
+  s_done = true;
+  ESP_LOGI(TAG, "IRK received from %02x:%02x:%02x:%02x:%02x:%02x", addr[0], addr[1], addr[2], addr[3],
+           addr[4], addr[5]);
+  if (s_callback) s_callback(irk, addr);
+  // Give the phone a moment to finish its GATT reads, then disconnect.
+  esp_timer_start_once(s_finish_timer, 2000 * 1000);
+}
+
+int gap_event(ble_gap_event* ev, void*) {
+  switch (ev->type) {
+    case BLE_GAP_EVENT_CONNECT:
+      if (ev->connect.status == 0) {
+        s_conn = ev->connect.conn_handle;
+        ble_gap_security_initiate(s_conn);
+      } else if (s_active) {
+        start_advertising();
+      }
+      return 0;
+    case BLE_GAP_EVENT_DISCONNECT:
+      s_conn = BLE_HS_CONN_HANDLE_NONE;
+      if (s_done) {
+        ble_store_util_delete_peer(&s_peer);
+      } else if (s_active) {
+        start_advertising();
+      }
+      return 0;
+    case BLE_GAP_EVENT_ENC_CHANGE:
+      if (ev->enc_change.status == 0) on_encrypted(ev->enc_change.conn_handle);
+      return 0;
+    case BLE_GAP_EVENT_REPEAT_PAIRING: {
+      ble_gap_conn_desc desc;
+      if (ble_gap_conn_find(ev->repeat_pairing.conn_handle, &desc) == 0)
+        ble_store_util_delete_peer(&desc.peer_id_addr);
+      return BLE_GAP_REPEAT_PAIRING_RETRY;
+    }
+    case BLE_GAP_EVENT_ADV_COMPLETE:
+      return 0;
+    default:
+      return 0;
+  }
+}
+
+void on_timeout(void*) {
+  ESP_LOGI(TAG, "enrollment timed out");
+  stop();
+}
+
+}  // namespace
+
+void init() {
+  build_services();
+  int rc = ble_gatts_count_cfg(s_svcs);
+  if (rc == 0) rc = ble_gatts_add_svcs(s_svcs);
+  if (rc != 0) ESP_LOGE(TAG, "GATT registration failed: %d", rc);
+  ble_svc_gap_device_appearance_set(kAppearanceKeyboard);
+
+  ble_hs_cfg.sm_io_cap = BLE_SM_IO_CAP_NO_IO;
+  ble_hs_cfg.sm_bonding = 1;
+  ble_hs_cfg.sm_mitm = 0;
+  ble_hs_cfg.sm_sc = 1;
+  ble_hs_cfg.sm_our_key_dist = BLE_SM_PAIR_KEY_DIST_ENC | BLE_SM_PAIR_KEY_DIST_ID;
+  ble_hs_cfg.sm_their_key_dist = BLE_SM_PAIR_KEY_DIST_ENC | BLE_SM_PAIR_KEY_DIST_ID;
+
+  esp_timer_create_args_t args = {};
+  args.callback = on_timeout;
+  args.name = "enroll_timeout";
+  esp_timer_create(&args, &s_timeout_timer);
+  args.callback = finish;
+  args.name = "enroll_finish";
+  esp_timer_create(&args, &s_finish_timer);
+}
+
+esp_err_t start(const char* name, uint32_t timeout_s, Callback cb) {
+  if (!ble::synced()) return ESP_ERR_INVALID_STATE;
+  if (s_active) stop();
+  copy_str(s_name, sizeof(s_name), (name && name[0]) ? name : "BLE-Loc Enroll");
+  s_callback = cb;
+  s_done = false;
+  ble_svc_gap_device_name_set(s_name);
+  ble::suspend_beacon(true);
+  s_active = true;
+  const int rc = start_advertising();
+  if (rc != 0) {
+    ESP_LOGE(TAG, "advertising failed: %d", rc);
+    s_active = false;
+    ble::suspend_beacon(false);
+    return ESP_FAIL;
+  }
+  esp_timer_stop(s_timeout_timer);
+  esp_timer_start_once(s_timeout_timer, uint64_t(timeout_s ? timeout_s : 120) * 1000000);
+  ESP_LOGI(TAG, "enrollment open as \"%s\" for %lu s", s_name,
+           static_cast<unsigned long>(timeout_s ? timeout_s : 120));
+  return ESP_OK;
+}
+
+void stop() {
+  if (!s_active) return;
+  s_active = false;
+  esp_timer_stop(s_timeout_timer);
+  ble_gap_adv_stop();
+  if (s_conn != BLE_HS_CONN_HANDLE_NONE) ble_gap_terminate(s_conn, BLE_ERR_REM_USER_CONN_TERM);
+  ble_svc_gap_device_name_set("BLE-Loc");
+  ble::suspend_beacon(false);
+  ESP_LOGI(TAG, "enrollment closed");
+}
+
+bool active() { return s_active; }
+
+}  // namespace enroll

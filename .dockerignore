@@ -1,0 +1,13 @@
+**/bin/
+**/obj/
+**/node_modules/
+**/.pio/
+**/data/
+**/data-demo/
+**/TestResults/
+.git/
+firmware/
+tests_ha/
+custom_components/
+**/.venv/
+**/.ruff_cache/

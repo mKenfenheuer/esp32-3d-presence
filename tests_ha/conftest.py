@@ -1,0 +1,200 @@
+"""Fixtures: a fake BLE-Loc server that speaks docs/api.md."""
+
+from __future__ import annotations
+
+import asyncio
+import copy
+import json
+from pathlib import Path
+import sys
+from typing import Any
+
+from aiohttp import WSMsgType, web
+from aiohttp.test_utils import TestServer
+import pytest
+
+# Make the repository's custom_components/bleloc importable. The test plugin
+# already imported its own custom_components package, so extend its path.
+_REPO = Path(__file__).resolve().parents[1]
+sys.path.insert(0, str(_REPO))
+import custom_components  # noqa: E402
+
+if str(_REPO / "custom_components") not in list(custom_components.__path__):
+    custom_components.__path__.append(str(_REPO / "custom_components"))
+
+from homeassistant.const import CONF_API_KEY, CONF_HOST, CONF_PORT  # noqa: E402
+from pytest_homeassistant_custom_component.common import MockConfigEntry  # noqa: E402
+
+pytest_plugins = "pytest_homeassistant_custom_component"
+
+DOMAIN = "bleloc"
+API_KEY = "test-key"
+SERVER_ID = "c0ffee12"
+
+SNAPSHOT: dict[str, Any] = {
+    "server": {"id": SERVER_ID, "name": "BLE-Loc Test", "version": "0.1.0"},
+    "floors": [
+        {"id": "eg", "name": "EG", "level": 0, "ha_floor_id": None},
+        {"id": "og", "name": "OG", "level": 1, "ha_floor_id": None},
+    ],
+    "rooms": [
+        {
+            "id": "kueche",
+            "name": "Küche",
+            "floor_id": "eg",
+            "ha_area_id": "kuche",
+            "occupied": True,
+            "person_count": 1,
+            "devices": ["phone-max"],
+        },
+        {
+            "id": "buero",
+            "name": "Büro",
+            "floor_id": "og",
+            "ha_area_id": None,
+            "occupied": False,
+            "person_count": 0,
+            "devices": [],
+        },
+    ],
+    "devices": [
+        {
+            "id": "phone-max",
+            "name": "iPhone Max",
+            "kind": "person",
+            "person": "Max",
+            "icon": "mdi:cellphone",
+            "home": True,
+            "room_id": "kueche",
+            "room_name": "Küche",
+            "ha_area_id": "kuche",
+            "floor_id": "eg",
+            "floor_name": "EG",
+            "x": 3.21,
+            "y": 4.8,
+            "z": 1.0,
+            "uncertainty": 0.9,
+            "confidence": 0.82,
+            "last_seen": "2026-12-16T18:04:11.231Z",
+        }
+    ],
+    "nodes": [
+        {
+            "id": "240ac4123456",
+            "name": "Küche Ost",
+            "room_id": "kueche",
+            "online": True,
+            "firmware": "0.1.0",
+            "wifi_rssi": -54,
+            "last_seen": "2026-12-16T18:04:11.231Z",
+        }
+    ],
+}
+
+
+class FakeBleLocServer:
+    """In-process HTTP + WebSocket server on 127.0.0.1."""
+
+    def __init__(self) -> None:
+        self.snapshot = copy.deepcopy(SNAPSHOT)
+        self.api_key = API_KEY
+        self.accept_ws = True
+        self.clients: list[web.WebSocketResponse] = []
+        self.ws_connects = 0
+        self.connected = asyncio.Event()
+        app = web.Application()
+        app.router.add_get("/api/v1/info", self._info)
+        app.router.add_get("/api/v1/state", self._state)
+        app.router.add_get("/api/v1/ws", self._ws)
+        self.server = TestServer(app, host="127.0.0.1")
+
+    @property
+    def host(self) -> str:
+        return "127.0.0.1"
+
+    @property
+    def port(self) -> int:
+        assert self.server.port is not None
+        return self.server.port
+
+    def _authorized(self, request: web.Request) -> bool:
+        return request.headers.get("Authorization") == f"Bearer {self.api_key}"
+
+    async def _info(self, request: web.Request) -> web.Response:
+        if not self._authorized(request):
+            return web.Response(status=401)
+        return web.json_response(self.snapshot["server"])
+
+    async def _state(self, request: web.Request) -> web.Response:
+        if not self._authorized(request):
+            return web.Response(status=401)
+        return web.json_response(self.snapshot)
+
+    async def _ws(self, request: web.Request) -> web.StreamResponse:
+        if not self._authorized(request):
+            return web.Response(status=401)
+        if not self.accept_ws:
+            return web.Response(status=503)
+        ws = web.WebSocketResponse()
+        await ws.prepare(request)
+        self.ws_connects += 1
+        self.clients.append(ws)
+        await ws.send_str(json.dumps({"type": "snapshot", "data": self.snapshot}))
+        self.connected.set()
+        try:
+            async for msg in ws:
+                if msg.type == WSMsgType.ERROR:
+                    break
+        finally:
+            if ws in self.clients:
+                self.clients.remove(ws)
+        return ws
+
+    async def push(self, message: dict[str, Any]) -> None:
+        """Send a message to all connected clients."""
+        for ws in list(self.clients):
+            await ws.send_str(json.dumps(message))
+
+    async def drop_clients(self) -> None:
+        """Close all live connections."""
+        self.connected.clear()
+        for ws in list(self.clients):
+            await ws.close()
+        self.clients.clear()
+
+
+@pytest.fixture(autouse=True)
+def auto_enable_custom_integrations(enable_custom_integrations):
+    """Load custom_components/bleloc in every test."""
+    return
+
+
+@pytest.fixture(autouse=True)
+def allow_localhost_sockets(socket_enabled):
+    """Allow TCP sockets; connections stay limited to 127.0.0.1."""
+    return
+
+
+@pytest.fixture
+async def fake_server(allow_localhost_sockets):
+    """Start the fake server."""
+    server = FakeBleLocServer()
+    await server.server.start_server()
+    yield server
+    await server.drop_clients()
+    await server.server.close()
+
+
+@pytest.fixture
+def config_entry(fake_server: FakeBleLocServer) -> MockConfigEntry:
+    """Config entry pointing at the fake server."""
+    return MockConfigEntry(
+        domain=DOMAIN,
+        title="BLE-Loc Test",
+        unique_id=SERVER_ID,
+        data={
+            CONF_HOST: fake_server.host,
+            CONF_PORT: fake_server.port,
+            CONF_API_KEY: API_KEY,
+        },
+    )

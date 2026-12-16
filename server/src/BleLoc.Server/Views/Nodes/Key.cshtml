@@ -1,0 +1,25 @@
+@model BleLoc.Server.Data.Node
+@{
+    ViewData["Title"] = "Knotenschlüssel";
+    var key = ViewBag.Key as string;
+}
+<div class="card max-w-2xl">
+    <h1 class="h1 mb-2">Knoten @(string.IsNullOrEmpty(Model.Name) ? Model.Id : Model.Name) freigegeben</h1>
+    @if (key is not null)
+    {
+        <p class="mb-2">Tragen Sie diesen Schlüssel auf der Webseite des Knotens ein (Hotspot „BLE-Loc-…“ oder http://bleloc-xxxxxx.local/). Der Server zeigt ihn nur jetzt an.</p>
+        <pre class="mb-3 overflow-x-auto rounded bg-slate-900 p-3 font-mono text-sm text-emerald-300" data-testid="node-key">@key</pre>
+    }
+    else
+    {
+        <p class="alert-warn mb-3">Der Schlüssel wird nur direkt nach der Freigabe angezeigt. Erzeugen Sie bei Bedarf einen neuen Schlüssel.</p>
+    }
+    <dl class="mb-4 grid grid-cols-[10rem_1fr] gap-1 text-sm">
+        <dt class="muted">Knoten-ID</dt><dd class="font-mono">@Model.Id</dd>
+        <dt class="muted">Beacon</dt><dd>Major @Model.BeaconMajor, Minor @Model.BeaconMinor</dd>
+    </dl>
+    <div class="flex gap-2">
+        <a asp-action="Edit" asp-route-id="@Model.Id" class="btn-primary">Knoten platzieren</a>
+        <a asp-action="Index" class="btn-secondary">Zur Knotenliste</a>
+    </div>
+</div>

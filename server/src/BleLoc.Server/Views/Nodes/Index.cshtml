@@ -1,0 +1,88 @@
+@model NodesViewModel
+@{
+    ViewData["Title"] = "Knoten";
+    string Ago(DateTime? t) => t is null ? "nie" : (DateTime.UtcNow - t.Value).TotalSeconds < 90 ? $"vor {(int)(DateTime.UtcNow - t.Value).TotalSeconds} s" : t.Value.ToLocalTime().ToString("dd.MM. HH:mm");
+}
+@if (Model.Pending.Count > 0)
+{
+    <section class="card mb-4" data-testid="pending-nodes">
+        <h2 class="h2 mb-2">Neue Knoten</h2>
+        <p class="muted mb-2">Diese Knoten senden, sind aber noch nicht freigegeben. Nach der Freigabe zeigt der Server den Schlüssel für die Webseite des Knotens.</p>
+        <ul class="divide-y divide-slate-100 dark:divide-slate-700">
+            @foreach (var p in Model.Pending)
+            {
+                <li class="flex flex-wrap items-center justify-between gap-2 py-2" data-testid="pending-@p.Id">
+                    <div><span class="font-mono">@p.Id</span> <span class="muted">@p.Endpoint.Address · @p.Frames Pakete · @Ago(p.LastSeen)</span></div>
+                    <form asp-action="Add" method="post" class="flex gap-2">
+                        <input type="hidden" name="id" value="@p.Id" />
+                        <input class="input w-48" name="name" placeholder="Name" />
+                        <button class="btn-primary btn-sm" type="submit" data-testid="approve-@p.Id">Freigeben</button>
+                    </form>
+                </li>
+            }
+        </ul>
+    </section>
+}
+<div class="grid gap-4 xl:grid-cols-[1fr_28rem]">
+    <section class="card overflow-x-auto">
+        <div class="mb-2 flex flex-wrap items-center justify-between gap-2">
+            <h1 class="h1">Knoten</h1>
+            <form asp-action="Add" method="post" class="flex flex-wrap gap-2">
+                <input class="input w-40" name="id" placeholder="Knoten-ID (MAC)" required />
+                <input class="input w-36" name="name" placeholder="Name" />
+                <button class="btn-secondary btn-sm" type="submit">Knoten hinzufügen</button>
+            </form>
+        </div>
+        <table class="data-table" data-testid="node-table">
+            <thead><tr><th>Name</th><th>Status</th><th>Position</th><th>Firmware</th><th>WLAN</th><th>Verlust</th><th>Zuletzt</th><th></th></tr></thead>
+            <tbody>
+            @foreach (var row in Model.Nodes)
+            {
+                var n = row.Node;
+                var s = row.Status;
+                var online = s?.Online == true;
+                <tr data-testid="node-row-@n.Id">
+                    <td><div class="font-medium">@(string.IsNullOrEmpty(n.Name) ? n.Id : n.Name)</div><div class="muted font-mono text-xs">@n.Id</div></td>
+                    <td><span class="@(online ? "badge-on" : "badge-off")" data-node-status="@n.Id" data-testid="node-status-@n.Id">@(online ? "online" : "offline")</span>@if (!n.Enabled) {<span class="badge-neutral ml-1">deaktiviert</span>}</td>
+                    <td data-node-position="@n.Id">@(n.X is null ? "nicht platziert" : $"{row.FloorName} · {n.X:0.0} / {n.Y:0.0} m")</td>
+                    <td>@(s?.Firmware ?? n.Firmware ?? "–")<div class="muted text-xs">@(s?.Board ?? n.Board)</div></td>
+                    <td>@(s?.WifiRssi is int w ? $"{w} dBm" : "–")</td>
+                    <td>@(s is null ? "–" : $"{s.LossRate * 100:0.0} %")</td>
+                    <td>@Ago(s?.LastSeen ?? n.LastSeen)</td>
+                    <td class="whitespace-nowrap text-right">
+                        @if ((s?.LocalAddress ?? s?.Endpoint?.Address) is { } nodeIp)
+                        {
+                            <a href="http://@nodeIp/" target="_blank" rel="noopener" class="btn-secondary btn-sm" title="Webseite des Knotens öffnen" data-testid="node-web-@n.Id">Web-UI</a>
+                        }
+                        <a asp-action="Edit" asp-route-id="@n.Id" class="btn-secondary btn-sm" data-testid="edit-node-@n.Id">Bearbeiten</a>
+                        <form asp-action="SendCommand" method="post" class="inline"><input type="hidden" name="id" value="@n.Id" /><input type="hidden" name="action" value="identify" /><button class="btn-secondary btn-sm" type="submit" title="LED blinken lassen">Identify</button></form>
+                        <form asp-action="SendCommand" method="post" class="inline" data-confirm="Knoten neu starten?"><input type="hidden" name="id" value="@n.Id" /><input type="hidden" name="action" value="reboot" /><button class="btn-secondary btn-sm" type="submit">Neustart</button></form>
+                        @if (Model.Firmware.Count > 0)
+                        {
+                            <form asp-action="SendCommand" method="post" class="mt-1 flex justify-end gap-1" data-confirm="Firmware-Update starten?">
+                                <input type="hidden" name="id" value="@n.Id" /><input type="hidden" name="action" value="update" />
+                                <select name="firmwareId" class="input w-36 py-0.5 text-xs">
+                                    @foreach (var f in Model.Firmware) { <option value="@f.Id">@f.Version @f.Board</option> }
+                                </select>
+                                <button class="btn-secondary btn-sm" type="submit">Update</button>
+                            </form>
+                        }
+                    </td>
+                </tr>
+            }
+            </tbody>
+        </table>
+    </section>
+    <section class="card" data-module="node-placement">
+        <h2 class="h2 mb-2">Platzierung</h2>
+        <p class="muted mb-2">Knoten auf der Karte ziehen oder unten einen Knoten wählen und auf seine Position klicken.</p>
+        <div class="mb-2">
+            <select class="input" data-place-node data-testid="place-node">
+                <option value="">— Knoten zum Platzieren wählen —</option>
+                @foreach (var row in Model.Nodes) { <option value="@row.Node.Id">@(string.IsNullOrEmpty(row.Node.Name) ? row.Node.Id : row.Node.Name)</option> }
+            </select>
+        </div>
+        <div class="alert-error mb-2 hidden" data-error></div>
+        <partial name="_MapPanel" />
+    </section>
+</div>

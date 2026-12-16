@@ -1,0 +1,1054 @@
+{
+  "floors": [
+    {
+      "id": "eg",
+      "name": "EG",
+      "level": 0,
+      "elevation": 0,
+      "width": 12,
+      "depth": 10,
+      "haFloorId": "erdgeschoss",
+      "rooms": [
+        {
+          "id": "kueche",
+          "name": "Küche",
+          "haAreaId": "kuche",
+          "polygon": [
+            [
+              0,
+              0
+            ],
+            [
+              5,
+              0
+            ],
+            [
+              5,
+              4
+            ],
+            [
+              0,
+              4
+            ]
+          ]
+        },
+        {
+          "id": "wohnzimmer",
+          "name": "Wohnzimmer",
+          "haAreaId": "wohnzimmer",
+          "polygon": [
+            [
+              5,
+              0
+            ],
+            [
+              12,
+              0
+            ],
+            [
+              12,
+              10
+            ],
+            [
+              5,
+              10
+            ]
+          ]
+        },
+        {
+          "id": "flur_eg",
+          "name": "Flur",
+          "haAreaId": "flur",
+          "polygon": [
+            [
+              0,
+              4
+            ],
+            [
+              5,
+              4
+            ],
+            [
+              5,
+              6
+            ],
+            [
+              0,
+              6
+            ]
+          ]
+        },
+        {
+          "id": "bad_eg",
+          "name": "Gäste-WC",
+          "haAreaId": "gaste_wc",
+          "polygon": [
+            [
+              0,
+              6
+            ],
+            [
+              2.5,
+              6
+            ],
+            [
+              2.5,
+              10
+            ],
+            [
+              0,
+              10
+            ]
+          ]
+        },
+        {
+          "id": "buero",
+          "name": "Büro",
+          "haAreaId": "buro",
+          "polygon": [
+            [
+              2.5,
+              6
+            ],
+            [
+              5,
+              6
+            ],
+            [
+              5,
+              10
+            ],
+            [
+              2.5,
+              10
+            ]
+          ]
+        }
+      ],
+      "walls": [
+        {
+          "x1": 0,
+          "y1": 0,
+          "x2": 12,
+          "y2": 0,
+          "attenuationDb": 12
+        },
+        {
+          "x1": 0,
+          "y1": 10,
+          "x2": 7.8,
+          "y2": 10,
+          "attenuationDb": 12
+        },
+        {
+          "x1": 8.7,
+          "y1": 10,
+          "x2": 12,
+          "y2": 10,
+          "attenuationDb": 12
+        },
+        {
+          "x1": 0,
+          "y1": 0,
+          "x2": 0,
+          "y2": 10,
+          "attenuationDb": 12
+        },
+        {
+          "x1": 12,
+          "y1": 0,
+          "x2": 12,
+          "y2": 10,
+          "attenuationDb": 12
+        },
+        {
+          "x1": 5,
+          "y1": 0,
+          "x2": 5,
+          "y2": 1.55,
+          "attenuationDb": 4.0
+        },
+        {
+          "x1": 5,
+          "y1": 2.45,
+          "x2": 5,
+          "y2": 4.55,
+          "attenuationDb": 4.0
+        },
+        {
+          "x1": 5,
+          "y1": 5.45,
+          "x2": 5,
+          "y2": 7.55,
+          "attenuationDb": 4.0
+        },
+        {
+          "x1": 5,
+          "y1": 8.45,
+          "x2": 5,
+          "y2": 10,
+          "attenuationDb": 4.0
+        },
+        {
+          "x1": 0,
+          "y1": 4,
+          "x2": 1.55,
+          "y2": 4,
+          "attenuationDb": 4.0
+        },
+        {
+          "x1": 2.45,
+          "y1": 4,
+          "x2": 5,
+          "y2": 4,
+          "attenuationDb": 4.0
+        },
+        {
+          "x1": 0,
+          "y1": 6,
+          "x2": 0.8,
+          "y2": 6,
+          "attenuationDb": 4.0
+        },
+        {
+          "x1": 1.7,
+          "y1": 6,
+          "x2": 3.3,
+          "y2": 6,
+          "attenuationDb": 4.0
+        },
+        {
+          "x1": 4.2,
+          "y1": 6,
+          "x2": 5,
+          "y2": 6,
+          "attenuationDb": 4.0
+        },
+        {
+          "x1": 2.5,
+          "y1": 6,
+          "x2": 2.5,
+          "y2": 10,
+          "attenuationDb": 4.0
+        }
+      ],
+      "zones": [
+        {
+          "kind": "stairs",
+          "name": "Treppe",
+          "polygon": [
+            [
+              3.6,
+              4.1
+            ],
+            [
+              4.9,
+              4.1
+            ],
+            [
+              4.9,
+              5.9
+            ],
+            [
+              3.6,
+              5.9
+            ]
+          ]
+        },
+        {
+          "kind": "passage",
+          "name": "Terrassentür",
+          "polygon": [
+            [
+              7.5,
+              9.4
+            ],
+            [
+              9.0,
+              9.4
+            ],
+            [
+              9.0,
+              10.6
+            ],
+            [
+              7.5,
+              10.6
+            ]
+          ]
+        }
+      ]
+    },
+    {
+      "id": "og",
+      "name": "OG",
+      "level": 1,
+      "elevation": 2.9,
+      "width": 12,
+      "depth": 10,
+      "haFloorId": "obergeschoss",
+      "rooms": [
+        {
+          "id": "schlafzimmer",
+          "name": "Schlafzimmer",
+          "haAreaId": "schlafzimmer",
+          "polygon": [
+            [
+              0,
+              0
+            ],
+            [
+              6,
+              0
+            ],
+            [
+              6,
+              4
+            ],
+            [
+              0,
+              4
+            ]
+          ]
+        },
+        {
+          "id": "kinderzimmer",
+          "name": "Kinderzimmer",
+          "haAreaId": "kinderzimmer",
+          "polygon": [
+            [
+              6,
+              0
+            ],
+            [
+              12,
+              0
+            ],
+            [
+              12,
+              4
+            ],
+            [
+              6,
+              4
+            ]
+          ]
+        },
+        {
+          "id": "flur_og",
+          "name": "Flur OG",
+          "haAreaId": "flur_og",
+          "polygon": [
+            [
+              0,
+              4
+            ],
+            [
+              12,
+              4
+            ],
+            [
+              12,
+              6
+            ],
+            [
+              0,
+              6
+            ]
+          ]
+        },
+        {
+          "id": "bad_og",
+          "name": "Bad",
+          "haAreaId": "bad",
+          "polygon": [
+            [
+              0,
+              6
+            ],
+            [
+              5,
+              6
+            ],
+            [
+              5,
+              10
+            ],
+            [
+              0,
+              10
+            ]
+          ]
+        },
+        {
+          "id": "arbeitszimmer",
+          "name": "Arbeitszimmer",
+          "haAreaId": "arbeitszimmer",
+          "polygon": [
+            [
+              5,
+              6
+            ],
+            [
+              12,
+              6
+            ],
+            [
+              12,
+              10
+            ],
+            [
+              5,
+              10
+            ]
+          ]
+        }
+      ],
+      "walls": [
+        {
+          "x1": 0,
+          "y1": 0,
+          "x2": 12,
+          "y2": 0,
+          "attenuationDb": 12
+        },
+        {
+          "x1": 0,
+          "y1": 10,
+          "x2": 12,
+          "y2": 10,
+          "attenuationDb": 12
+        },
+        {
+          "x1": 0,
+          "y1": 0,
+          "x2": 0,
+          "y2": 10,
+          "attenuationDb": 12
+        },
+        {
+          "x1": 12,
+          "y1": 0,
+          "x2": 12,
+          "y2": 10,
+          "attenuationDb": 12
+        },
+        {
+          "x1": 0,
+          "y1": 4,
+          "x2": 1.55,
+          "y2": 4,
+          "attenuationDb": 4.0
+        },
+        {
+          "x1": 2.45,
+          "y1": 4,
+          "x2": 8.55,
+          "y2": 4,
+          "attenuationDb": 4.0
+        },
+        {
+          "x1": 9.45,
+          "y1": 4,
+          "x2": 12,
+          "y2": 4,
+          "attenuationDb": 4.0
+        },
+        {
+          "x1": 0,
+          "y1": 6,
+          "x2": 1.55,
+          "y2": 6,
+          "attenuationDb": 4.0
+        },
+        {
+          "x1": 2.45,
+          "y1": 6,
+          "x2": 7.55,
+          "y2": 6,
+          "attenuationDb": 4.0
+        },
+        {
+          "x1": 8.45,
+          "y1": 6,
+          "x2": 12,
+          "y2": 6,
+          "attenuationDb": 4.0
+        },
+        {
+          "x1": 6,
+          "y1": 0,
+          "x2": 6,
+          "y2": 4,
+          "attenuationDb": 4.0
+        },
+        {
+          "x1": 5,
+          "y1": 6,
+          "x2": 5,
+          "y2": 10,
+          "attenuationDb": 4.0
+        }
+      ],
+      "zones": [
+        {
+          "kind": "stairs",
+          "name": "Treppe",
+          "polygon": [
+            [
+              3.6,
+              4.1
+            ],
+            [
+              4.9,
+              4.1
+            ],
+            [
+              4.9,
+              5.9
+            ],
+            [
+              3.6,
+              5.9
+            ]
+          ]
+        }
+      ]
+    },
+    {
+      "id": "garten",
+      "name": "Garten",
+      "level": 0,
+      "elevation": 0,
+      "width": 12,
+      "depth": 18,
+      "haFloorId": "garten",
+      "rooms": [
+        {
+          "id": "terrasse",
+          "name": "Terrasse",
+          "haAreaId": "terrasse",
+          "polygon": [
+            [
+              5,
+              10
+            ],
+            [
+              12,
+              10
+            ],
+            [
+              12,
+              13
+            ],
+            [
+              5,
+              13
+            ]
+          ]
+        },
+        {
+          "id": "garten",
+          "name": "Garten",
+          "haAreaId": "garten",
+          "polygon": [
+            [
+              0,
+              10
+            ],
+            [
+              12,
+              10
+            ],
+            [
+              12,
+              18
+            ],
+            [
+              0,
+              18
+            ]
+          ]
+        }
+      ],
+      "walls": [],
+      "zones": [
+        {
+          "kind": "passage",
+          "name": "Terrassentür",
+          "polygon": [
+            [
+              7.5,
+              9.4
+            ],
+            [
+              9.0,
+              9.4
+            ],
+            [
+              9.0,
+              10.6
+            ],
+            [
+              7.5,
+              10.6
+            ]
+          ]
+        }
+      ]
+    }
+  ],
+  "nodes": [
+    {
+      "id": "b10c00000001",
+      "name": "Küche Nordwest",
+      "floor": "eg",
+      "x": 0.3,
+      "y": 0.3,
+      "z": 1.2,
+      "key": "fa928fa474c6783430bc705affa705b4dd299ddd17cc4807f0c546225524dfee",
+      "trueRxOffset": 2
+    },
+    {
+      "id": "b10c00000002",
+      "name": "Küche Nordost",
+      "floor": "eg",
+      "x": 4.7,
+      "y": 0.3,
+      "z": 1.2,
+      "key": "56c72cf9484208c5ab5a55646278c72d88eba27d72413b49d66099335c9153a3",
+      "trueRxOffset": -2
+    },
+    {
+      "id": "b10c00000003",
+      "name": "Küche Süd",
+      "floor": "eg",
+      "x": 2.5,
+      "y": 3.7,
+      "z": 1.2,
+      "key": "1eb0a478ea2a8dd8a81f51eaeb6c55b3e32b9a067d2a53ff228e69e9386bb4b6",
+      "trueRxOffset": 1
+    },
+    {
+      "id": "b10c00000004",
+      "name": "Wohnzimmer Nordwest",
+      "floor": "eg",
+      "x": 5.3,
+      "y": 0.3,
+      "z": 1.2,
+      "key": "2f17e21b2e50bff0ba0f5bec5b64743fccbdef1da2d5656ed62274a79d9d8893",
+      "trueRxOffset": -1
+    },
+    {
+      "id": "b10c00000005",
+      "name": "Wohnzimmer Nordost",
+      "floor": "eg",
+      "x": 11.7,
+      "y": 0.3,
+      "z": 1.2,
+      "key": "34b327658f10b176c94313521a523e2c9973d71d2a05c97fe47932cd51d2ff18",
+      "trueRxOffset": 3
+    },
+    {
+      "id": "b10c00000006",
+      "name": "Wohnzimmer Südost",
+      "floor": "eg",
+      "x": 11.7,
+      "y": 9.7,
+      "z": 1.2,
+      "key": "c18738126c9a34a6e70d3c0f978f5b60413900d754171e5456660c120ec31b97",
+      "trueRxOffset": -3
+    },
+    {
+      "id": "b10c00000007",
+      "name": "Wohnzimmer Südwest",
+      "floor": "eg",
+      "x": 5.3,
+      "y": 9.7,
+      "z": 1.2,
+      "key": "53f4f7072399f3097ce7c59d68549d446d72cf6e2ad028b05580b2efee7ad5e7",
+      "trueRxOffset": 0
+    },
+    {
+      "id": "b10c00000008",
+      "name": "Flur EG",
+      "floor": "eg",
+      "x": 0.3,
+      "y": 5.0,
+      "z": 1.2,
+      "key": "cfea30a554baeaae1208c2b34d989968a5759f79417a0a6f3e5d9f347023b5f5",
+      "trueRxOffset": 1
+    },
+    {
+      "id": "b10c00000009",
+      "name": "Gäste-WC",
+      "floor": "eg",
+      "x": 1.2,
+      "y": 9.7,
+      "z": 1.2,
+      "key": "d56696108dd4f8ec4d1007c7ba4f19e29368a0512893eb5fe6c19160dcf97e5f",
+      "trueRxOffset": -1
+    },
+    {
+      "id": "b10c0000000a",
+      "name": "Büro",
+      "floor": "eg",
+      "x": 4.7,
+      "y": 9.7,
+      "z": 1.2,
+      "key": "e81e8aeeeb74e1dc6436a7c2fad648e5bb25bc24e5cfc4036afcfabfb0141f40",
+      "trueRxOffset": 0
+    },
+    {
+      "id": "b10c0000000b",
+      "name": "Schlafzimmer West",
+      "floor": "og",
+      "x": 0.3,
+      "y": 0.3,
+      "z": 1.2,
+      "key": "2193217c3c7c9f51669b03c458273d74b1d3405bc8168a4e351a4b192cb3a019",
+      "trueRxOffset": 2
+    },
+    {
+      "id": "b10c0000000c",
+      "name": "Schlafzimmer Ost",
+      "floor": "og",
+      "x": 5.7,
+      "y": 3.7,
+      "z": 1.2,
+      "key": "5a9278f7792b9e08b14f678e88f12f2c2560b213c6784c72f17aa7bde2b72841",
+      "trueRxOffset": -2
+    },
+    {
+      "id": "b10c0000000d",
+      "name": "Kinderzimmer West",
+      "floor": "og",
+      "x": 6.3,
+      "y": 0.3,
+      "z": 1.2,
+      "key": "197d7aefc5f97860526e8d47d61a7399042ab4d6390978bff126c1e0d329d227",
+      "trueRxOffset": 1
+    },
+    {
+      "id": "b10c0000000e",
+      "name": "Kinderzimmer Ost",
+      "floor": "og",
+      "x": 11.7,
+      "y": 3.7,
+      "z": 1.2,
+      "key": "d9efd2d3ad648614c4904d4850a427b232da33f61453654fb8fe5eb75656d501",
+      "trueRxOffset": -1
+    },
+    {
+      "id": "b10c0000000f",
+      "name": "Flur OG West",
+      "floor": "og",
+      "x": 0.3,
+      "y": 5.0,
+      "z": 1.2,
+      "key": "edfee61c303b00dd166754a80acd8b4b00b542c2d46153be4c96578b2841ce6d",
+      "trueRxOffset": 3
+    },
+    {
+      "id": "b10c00000010",
+      "name": "Flur OG Ost",
+      "floor": "og",
+      "x": 11.7,
+      "y": 5.0,
+      "z": 1.2,
+      "key": "9444e71709551fb5a91374c312739adbf6790dbba613dd7c7e41502ca0e3b13d",
+      "trueRxOffset": -3
+    },
+    {
+      "id": "b10c00000011",
+      "name": "Bad",
+      "floor": "og",
+      "x": 2.5,
+      "y": 9.7,
+      "z": 1.2,
+      "key": "fc3734b4c2544e13613a4c1ae8418b216ea4a51b1f779bb315ebbc845fe192f3",
+      "trueRxOffset": 0
+    },
+    {
+      "id": "b10c00000012",
+      "name": "Arbeitszimmer West",
+      "floor": "og",
+      "x": 5.3,
+      "y": 9.7,
+      "z": 1.2,
+      "key": "341c99fe8dfbc441ca7f399ff39cff0cf94804e60ba568320a3f809f0de304ae",
+      "trueRxOffset": 1
+    },
+    {
+      "id": "b10c00000013",
+      "name": "Arbeitszimmer Ost",
+      "floor": "og",
+      "x": 11.7,
+      "y": 6.3,
+      "z": 1.2,
+      "key": "da9cc937d99893cc5d8207177ac8c4352f08c18bf788a328938d78dab1e1a1f5",
+      "trueRxOffset": -1
+    },
+    {
+      "id": "b10c00000014",
+      "name": "Terrasse",
+      "floor": "garten",
+      "x": 11.7,
+      "y": 10.3,
+      "z": 1.2,
+      "key": "18f5043253367f79b8506ff91664afc49f1cb2f84f4e8c51264ec98e8f342758",
+      "trueRxOffset": 0
+    },
+    {
+      "id": "b10c00000015",
+      "name": "Gartenhaus",
+      "floor": "garten",
+      "x": 0.5,
+      "y": 17.5,
+      "z": 1.2,
+      "key": "8e25762368535de45e8e066c99459e0d667cf6988c8ce18d81354912fbc059c7",
+      "trueRxOffset": 2
+    },
+    {
+      "id": "b10c00000016",
+      "name": "Garten Ost",
+      "floor": "garten",
+      "x": 11.7,
+      "y": 17.5,
+      "z": 1.2,
+      "key": "f153aa58ff78f2057af3aaea65c81a55d56f3a884e9a9c5b829469a6ede77f58",
+      "trueRxOffset": -2
+    }
+  ],
+  "devices": [
+    {
+      "id": "iphone-max",
+      "name": "iPhone Max",
+      "kind": "person",
+      "person": "Max",
+      "icon": "mdi:cellphone",
+      "type": "irk",
+      "secret": "ec0234a357c8ad05341010a60a397d9b",
+      "txRefRssi": -63,
+      "advertIntervalMs": 300,
+      "speed": 0.8,
+      "path": [
+        {
+          "floor": "eg",
+          "x": 2.5,
+          "y": 2.0,
+          "pause": 20
+        },
+        {
+          "floor": "eg",
+          "x": 2.0,
+          "y": 5.0
+        },
+        {
+          "floor": "eg",
+          "x": 5.0,
+          "y": 5.0
+        },
+        {
+          "floor": "eg",
+          "x": 8.5,
+          "y": 5.0,
+          "pause": 20
+        },
+        {
+          "floor": "eg",
+          "x": 5.0,
+          "y": 5.0
+        },
+        {
+          "floor": "eg",
+          "x": 4.2,
+          "y": 5.0
+        },
+        {
+          "floor": "og",
+          "x": 4.2,
+          "y": 5.0
+        },
+        {
+          "floor": "og",
+          "x": 2.0,
+          "y": 5.0
+        },
+        {
+          "floor": "og",
+          "x": 2.0,
+          "y": 2.0,
+          "pause": 20
+        },
+        {
+          "floor": "og",
+          "x": 2.0,
+          "y": 5.0
+        },
+        {
+          "floor": "og",
+          "x": 4.2,
+          "y": 5.0
+        },
+        {
+          "floor": "eg",
+          "x": 4.2,
+          "y": 5.0
+        },
+        {
+          "floor": "eg",
+          "x": 2.0,
+          "y": 5.0
+        }
+      ]
+    },
+    {
+      "id": "watch-anna",
+      "name": "Watch Anna",
+      "kind": "person",
+      "person": "Anna",
+      "icon": "mdi:watch",
+      "type": "ibeacon",
+      "secret": "e2c56db5-dffb-48d2-b060-d0f5a71096e0-1-7",
+      "txRefRssi": -66,
+      "advertIntervalMs": 200,
+      "speed": 0.6,
+      "path": [
+        {
+          "floor": "og",
+          "x": 9.0,
+          "y": 2.0,
+          "pause": 30
+        },
+        {
+          "floor": "og",
+          "x": 9.0,
+          "y": 5.0
+        },
+        {
+          "floor": "og",
+          "x": 8.5,
+          "y": 8.0,
+          "pause": 30
+        },
+        {
+          "floor": "og",
+          "x": 9.0,
+          "y": 5.0
+        }
+      ]
+    },
+    {
+      "id": "keys-max",
+      "name": "Schlüssel Max",
+      "kind": "item",
+      "icon": "mdi:key",
+      "type": "mac",
+      "secret": "c41a2b3c4d5e",
+      "txRefRssi": -60,
+      "advertIntervalMs": 100,
+      "speed": 1.0,
+      "path": [
+        {
+          "floor": "eg",
+          "x": 1.0,
+          "y": 5.5
+        }
+      ]
+    },
+    {
+      "id": "airtag-backpack",
+      "name": "Rucksack",
+      "kind": "item",
+      "icon": "mdi:bag-personal",
+      "type": "findmy",
+      "secret": "d2a1b3c4e5f6",
+      "txRefRssi": -62,
+      "advertIntervalMs": 2000,
+      "speed": 0.7,
+      "rotateAddressSeconds": 120,
+      "path": [
+        {
+          "floor": "eg",
+          "x": 3.5,
+          "y": 8.0,
+          "pause": 60
+        },
+        {
+          "floor": "eg",
+          "x": 3.75,
+          "y": 6.5
+        },
+        {
+          "floor": "eg",
+          "x": 6.0,
+          "y": 5.0
+        },
+        {
+          "floor": "eg",
+          "x": 8.25,
+          "y": 9.0
+        },
+        {
+          "floor": "garten",
+          "x": 8.25,
+          "y": 11.0
+        },
+        {
+          "floor": "garten",
+          "x": 6.0,
+          "y": 15.0,
+          "pause": 60
+        },
+        {
+          "floor": "garten",
+          "x": 8.25,
+          "y": 11.0
+        },
+        {
+          "floor": "eg",
+          "x": 8.25,
+          "y": 9.0
+        },
+        {
+          "floor": "eg",
+          "x": 6.0,
+          "y": 5.0
+        },
+        {
+          "floor": "eg",
+          "x": 3.75,
+          "y": 6.5
+        }
+      ]
+    },
+    {
+      "id": "guest-phone",
+      "name": "Unbekanntes Telefon",
+      "kind": "person",
+      "icon": "mdi:cellphone",
+      "type": "mac",
+      "secret": "f0e1d2c3b4a5",
+      "txRefRssi": -65,
+      "advertIntervalMs": 500,
+      "register": false,
+      "path": [
+        {
+          "floor": "eg",
+          "x": 9.0,
+          "y": 3.0
+        }
+      ]
+    }
+  ],
+  "radio": {
+    "exponent": 2.7,
+    "noiseSigmaDb": 4,
+    "floorAttenuationDb": 15,
+    "dropRate": 0.1,
+    "minRssi": -100,
+    "carryHeight": 1.0,
+    "seed": 42
+  }
+}

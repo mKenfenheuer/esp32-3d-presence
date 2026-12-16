@@ -1,0 +1,42 @@
+@model List<TrackedDevice>
+@{
+    ViewData["Title"] = "Diagnose";
+    var counters = new (string Key, string Label)[]
+    {
+        ("processed", "Verarbeitete Messwerte"), ("frames-received", "Empfangene Pakete"), ("frames-lost", "Verlorene Pakete"),
+        ("rejected", "Abgewiesene Pakete"), ("queue-dropped", "Verworfene Batches"), ("nodes-online", "Knoten online"), ("nodes-pending", "Neue Knoten"),
+    };
+}
+<div data-module="diagnostics" class="grid gap-4 xl:grid-cols-[1fr_28rem]">
+    <section class="card">
+        <div class="mb-2 flex flex-wrap items-center gap-2">
+            <h1 class="h1">Diagnose</h1>
+            <select class="input ml-auto w-56" name="diagDevice" data-testid="diag-device">@foreach (var d in Model) { <option value="@d.Id">@d.Name</option> }</select>
+        </div>
+        <p class="muted mb-2">Punkt: Partikelfilter · Quadrat (grün): Multilateration · Dreieck (lila): Funkkarte · orange: Partikel. Aktueller Raum: <span data-value="estimate-room">–</span></p>
+        <div data-map></div>
+    </section>
+    <aside class="space-y-4">
+        <section class="card">
+            <h2 class="h2 mb-2">Latenz Advertisement → Ausgabe</h2>
+            <dl class="grid grid-cols-2 gap-1 text-sm">
+                <dt class="muted">Median</dt><dd data-value="latency-median" data-testid="latency-median">–</dd>
+                <dt class="muted">95. Perzentil</dt><dd data-value="latency-p95">–</dd>
+                <dt class="muted">Messungen</dt><dd data-value="latency-count">0</dd>
+            </dl>
+        </section>
+        <section class="card">
+            <h2 class="h2 mb-2">Zähler</h2>
+            <dl class="grid grid-cols-2 gap-1 text-sm">
+                @foreach (var (key, label) in counters) { <dt class="muted">@label</dt><dd data-value="@key">–</dd> }
+            </dl>
+        </section>
+        <section class="card overflow-x-auto">
+            <h2 class="h2 mb-2">RSSI pro Knoten</h2>
+            <table class="data-table">
+                <thead><tr><th>Knoten</th><th>Roh</th><th>Gefiltert</th><th>σ</th><th>Alter</th><th></th></tr></thead>
+                <tbody data-rssi-body data-testid="rssi-table"></tbody>
+            </table>
+        </section>
+    </aside>
+</div>

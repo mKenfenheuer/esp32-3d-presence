@@ -1,0 +1,75 @@
+# Tests for server, firmware and Home Assistant integration, plus the
+# validation that the repository works as HACS and Home Assistant app repository.
+name: CI
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+env:
+  DOTNET_CLI_TELEMETRY_OPTOUT: "1"
+  DOTNET_NOLOGO: "1"
+
+jobs:
+  server:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-dotnet@v4
+        with:
+          dotnet-version: "10.0.x"
+      # The accuracy tests run the simulator for several minutes and vary between
+      # runs; run them locally with `dotnet test tests/BleLoc.Tests`.
+      - run: dotnet test tests/BleLoc.Tests -p:SkipClientBuild=true --filter "FullyQualifiedName!~AccuracyTests"
+        working-directory: server
+
+  firmware:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.13"
+      - uses: actions/cache@v4
+        with:
+          path: ~/.platformio
+          key: platformio-${{ hashFiles('firmware/platformio.ini') }}
+      - run: pip install --quiet platformio
+      - run: pio test -e native
+        working-directory: firmware
+      - run: pio run -e nanoc6 -e atoms3lite -e esp32c3 -e esp32poe
+        working-directory: firmware
+      - uses: actions/upload-artifact@v4
+        with:
+          name: firmware
+          path: firmware/.pio/build/*/firmware*.bin
+
+  home-assistant:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.14"
+      - run: pip install --quiet pytest-homeassistant-custom-component
+      - run: python -m pytest -c tests_ha/pytest.ini tests_ha
+
+  hassfest:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: home-assistant/actions/hassfest@master
+
+  hacs:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: hacs/action@main
+        with:
+          category: integration
+          # Custom repository: no entry in home-assistant/brands.
+          ignore: brands

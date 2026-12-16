@@ -1,0 +1,44 @@
+@model TrackedDevice
+@{
+    ViewData["Title"] = "Gerät bearbeiten";
+    var nodes = (List<BleLoc.Server.Data.Node>)ViewBag.Nodes;
+    var live = ViewBag.Live as DeviceDto;
+}
+<div class="grid max-w-5xl gap-4 md:grid-cols-2">
+    <section class="card">
+        <h1 class="h1 mb-1">@Model.Name</h1>
+        <p class="muted mb-3 font-mono text-xs">@Model.Identifier</p>
+        <form asp-action="Edit" asp-route-id="@Model.Id" method="post" class="space-y-3">
+            <div><label class="label">Name</label><input class="input" name="Name" value="@Model.Name" required /></div>
+            <div class="grid grid-cols-2 gap-2">
+                <div>
+                    <label class="label">Art</label>
+                    <select class="input" name="Kind">
+                        <option value="Person" selected="@(Model.Kind == DeviceKind.Person)">Person</option>
+                        <option value="Item" selected="@(Model.Kind == DeviceKind.Item)">Gegenstand</option>
+                    </select>
+                </div>
+                <div><label class="label">Person</label><input class="input" name="Person" value="@Model.Person" /></div>
+                <div><label class="label">Symbol</label><input class="input" name="Icon" value="@Model.Icon" /></div>
+                <div><label class="label">Referenz-RSSI 1 m (dBm)</label><input class="input" name="RefRssi" type="number" step="0.1" value="@Model.RefRssi?.ToString(System.Globalization.CultureInfo.InvariantCulture)" placeholder="Standard" /></div>
+            </div>
+            <label class="flex items-center gap-2 text-sm"><input type="checkbox" name="HistoryEnabled" value="true" checked="@Model.HistoryEnabled" /> Historie speichern (aus = vorhandene Historie löschen)</label>
+            <label class="flex items-center gap-2 text-sm"><input type="checkbox" name="Enabled" value="true" checked="@Model.Enabled" /> Gerät verfolgen</label>
+            <button class="btn-primary" type="submit">Speichern</button>
+        </form>
+    </section>
+    <section class="card space-y-3">
+        <h2 class="h2">Aktueller Zustand</h2>
+        <p class="text-sm">@(live is null || !live.Home ? "abwesend" : $"{live.RoomName ?? "unbekannt"} · {live.FloorName} · Konfidenz {live.Confidence * 100:0} %")</p>
+        <h2 class="h2">Referenzwert messen</h2>
+        <p class="muted">Halten Sie das Gerät 30 Sekunden lang in 1 m Abstand vor den gewählten Knoten. Der Median wird zum Referenz-RSSI des Geräts.</p>
+        <div class="flex gap-2">
+            <select class="input" id="refNode">@foreach (var n in nodes) { <option value="@n.Id">@(string.IsNullOrEmpty(n.Name) ? n.Id : n.Name)</option> }</select>
+            <button type="button" class="btn-secondary whitespace-nowrap" data-task-start="Devices/CalibrateReference" data-arg-device-id="@Model.Id" data-select-node-id="#refNode" data-reload="true">Messung starten</button>
+        </div>
+        <div class="hidden" data-task-status></div>
+        <form asp-action="Delete" asp-route-id="@Model.Id" method="post" data-confirm="Gerät und seine Historie löschen?">
+            <button class="btn-danger" type="submit">Gerät löschen</button>
+        </form>
+    </section>
+</div>

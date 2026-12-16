@@ -1,0 +1,9 @@
+{
+  "entity": {
+    "sensor": {
+      "room": {"default": "mdi:floor-plan"},
+      "floor": {"default": "mdi:stairs"},
+      "persons": {"default": "mdi:account-multiple"}
+    }
+  }
+}

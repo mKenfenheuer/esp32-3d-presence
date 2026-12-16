@@ -1,0 +1,73 @@
+{
+  "config": {
+    "flow_title": "{name}",
+    "step": {
+      "user": {
+        "title": "Mit einem BLE-Loc-Server verbinden",
+        "description": "Gib die Adresse des BLE-Loc-Servers und einen API-Schlüssel aus Einstellungen → API-Schlüssel in dessen Weboberfläche ein.",
+        "data": {
+          "host": "Host",
+          "port": "Port",
+          "api_key": "API-Schlüssel"
+        },
+        "data_description": {
+          "host": "Hostname oder IP-Adresse des BLE-Loc-Servers.",
+          "port": "HTTP-Port des Servers, standardmäßig 8080.",
+          "api_key": "Den Schlüssel in der BLE-Loc-Weboberfläche unter Einstellungen → API-Schlüssel erzeugen."
+        }
+      },
+      "zeroconf_confirm": {
+        "title": "BLE-Loc-Server gefunden",
+        "description": "Home Assistant hat einen BLE-Loc-Server unter {host}:{port} gefunden. Gib einen API-Schlüssel aus Einstellungen → API-Schlüssel in dessen Weboberfläche ein.",
+        "data": {
+          "api_key": "API-Schlüssel"
+        }
+      },
+      "hassio_confirm": {
+        "title": "BLE-Loc über die Home-Assistant-App",
+        "description": "Soll Home Assistant den BLE-Loc-Server der App {addon} verwenden?"
+      },
+      "reauth_confirm": {
+        "title": "BLE-Loc-API-Schlüssel abgelehnt",
+        "description": "Der BLE-Loc-Server unter {host} akzeptiert den gespeicherten API-Schlüssel nicht mehr. Gib einen neuen Schlüssel ein.",
+        "data": {
+          "api_key": "API-Schlüssel"
+        }
+      }
+    },
+    "error": {
+      "cannot_connect": "Verbindung zum BLE-Loc-Server fehlgeschlagen.",
+      "invalid_auth": "Der Server hat den API-Schlüssel abgelehnt.",
+      "unknown": "Unerwarteter Fehler."
+    },
+    "abort": {
+      "already_configured": "Dieser BLE-Loc-Server ist bereits eingerichtet.",
+      "already_in_progress": "Die Einrichtung dieses Servers läuft bereits.",
+      "invalid_discovery": "Die Daten der Erkennung sind unvollständig.",
+      "reauth_successful": "Der API-Schlüssel wurde aktualisiert.",
+      "wrong_server": "Die Adresse gehört zu einem anderen BLE-Loc-Server."
+    }
+  },
+  "entity": {
+    "sensor": {
+      "room": {
+        "name": "Raum"
+      },
+      "floor": {
+        "name": "Etage"
+      },
+      "persons": {
+        "name": "Personen",
+        "unit_of_measurement": "Personen"
+      }
+    },
+    "binary_sensor": {
+      "occupied": {
+        "name": "Belegt"
+      },
+      "online": {
+        "name": "Online"
+      }
+    }
+  }
+}

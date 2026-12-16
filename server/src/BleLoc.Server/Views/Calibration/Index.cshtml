@@ -1,0 +1,102 @@
+@model CalibrationViewModel
+@{
+    ViewData["Title"] = "Kalibrierung";
+    string N(string id) => Model.NodeNames.TryGetValue(id, out var n) ? n : id;
+}
+<h1 class="h1 mb-3">Kalibrierung</h1>
+<div class="grid gap-4 xl:grid-cols-2">
+    <section class="card">
+        <h2 class="h2 mb-1">1. Knoten untereinander</h2>
+        <p class="muted mb-2">Jeder Knoten sendet einen eigenen iBeacon. Aus den bekannten Abständen passt der Server RX-Offset und Pfadverlust-Exponent pro Knoten an. Der Lauf wiederholt sich jede Nacht um 3 Uhr.</p>
+        <form asp-action="RunNodes" method="post" class="mb-3"><button class="btn-primary" type="submit" data-testid="run-node-calibration">Jetzt kalibrieren</button></form>
+        @if (Model.NodeResults.Count > 0)
+        {
+            <p class="muted mb-1">Letzter Lauf: @Model.LastNodeRun?.ToLocalTime().ToString("g")</p>
+            <div class="overflow-x-auto"><table class="data-table">
+                <thead><tr><th>Knoten</th><th>RX-Offset</th><th>Exponent</th><th>Paare</th><th>RMS</th></tr></thead>
+                <tbody>
+                @foreach (var r in Model.NodeResults)
+                {
+                    <tr><td>@r.Name</td><td>@r.RxOffset.ToString("0.0") dB</td><td>@r.Absorption.ToString("0.00")</td><td>@r.Pairs</td><td>@r.RmsDb.ToString("0.0") dB</td></tr>
+                }
+                </tbody>
+            </table></div>
+        }
+        <details class="mt-2">
+            <summary class="muted cursor-pointer">Beacon-Paare (@Model.Pairs.Count)</summary>
+            <ul class="mt-1 max-h-48 overflow-y-auto text-xs">
+                @foreach (var (rx, tx, count) in Model.Pairs) { <li>@N(rx) ← @N(tx): @count</li> }
+            </ul>
+        </details>
+    </section>
+
+    <section class="card" data-testid="room-errors">
+        <h2 class="h2 mb-1">Fehler pro Raum</h2>
+        <p class="muted mb-2">Median und 90. Perzentil aus der jeweils letzten Validierung der Prüfpunkte.</p>
+        @if (Model.RoomErrors.Count == 0)
+        {
+            <p class="muted">Noch keine Validierung.</p>
+        }
+        else
+        {
+            <table class="data-table">
+                <thead><tr><th>Raum</th><th>Median</th><th>P90</th><th>Punkte</th><th></th></tr></thead>
+                <tbody>
+                @foreach (var e in Model.RoomErrors)
+                {
+                    var bad = e.Median > 1.5;
+                    <tr data-testid="room-error-@e.RoomId" class="@(bad ? "bg-amber-50 dark:bg-amber-950" : "")">
+                        <td>@(Model.RoomNames.TryGetValue(e.RoomId, out var rn) ? rn : e.RoomId)</td>
+                        <td>@e.Median.ToString("0.00") m</td><td>@e.P90.ToString("0.00") m</td><td>@e.Points</td>
+                        <td>@if (bad) { <span class="text-xs text-amber-700 dark:text-amber-300">Funkkarte neu aufnehmen</span> }</td>
+                    </tr>
+                }
+                </tbody>
+            </table>
+        }
+    </section>
+
+    <section class="card xl:col-span-2" data-module="survey">
+        <h2 class="h2 mb-1">3. Funkkarte aufnehmen</h2>
+        <p class="muted mb-2">Gehen Sie mit dem Referenzgerät durch den Raum und tippen Sie Ihre Position auf der Karte an. An jedem Punkt misst der Server 10 Sekunden lang. Ein Abstand von etwa 1 m zwischen den Punkten genügt. Bisher aufgenommen: <span data-point-count>@Model.SurveyPoints</span> Punkte auf dieser Etage.</p>
+        <div class="mb-2 flex flex-wrap items-center gap-2">
+            <label class="label mb-0">Referenzgerät</label>
+            <select class="input w-56" name="surveyDevice" data-testid="survey-device">@foreach (var d in Model.Devices) { <option value="@d.Id">@d.Name</option> }</select>
+            <button type="button" class="btn-secondary btn-sm" data-clear-points>Punkte dieser Etage löschen</button>
+        </div>
+        <div class="mb-2 hidden" data-status data-testid="survey-status"></div>
+        <div class="alert-error mb-2 hidden" data-error></div>
+        <partial name="_MapPanel" />
+    </section>
+
+    <section class="card xl:col-span-2" data-module="checkpoints">
+        <h2 class="h2 mb-1">4. Validierung an Prüfpunkten</h2>
+        <p class="muted mb-2">Klicken Sie auf die Karte, um einen Prüfpunkt mit bekannter Position anzulegen. Stellen Sie sich mit dem Gerät auf den Punkt und starten Sie die Messung.</p>
+        <div class="mb-2 flex flex-wrap items-end gap-2">
+            <div><label class="label">Name des nächsten Prüfpunkts</label><input class="input w-56" name="checkPointName" data-testid="checkpoint-name" /></div>
+            <div><label class="label">Gerät</label><select class="input w-56" id="valDevice" data-testid="validation-device">@foreach (var d in Model.Devices) { <option value="@d.Id">@d.Name</option> }</select></div>
+        </div>
+        <div class="alert-error mb-2 hidden" data-error></div>
+        <div class="mb-2 hidden" id="validationStatus" data-testid="validation-status"></div>
+        <div class="grid gap-4 lg:grid-cols-[1fr_24rem]">
+            <div><partial name="_MapPanel" /></div>
+            <ul class="divide-y divide-slate-100 text-sm dark:divide-slate-700" data-testid="checkpoint-list">
+                @foreach (var c in Model.CheckPoints)
+                {
+                    Model.LatestValidation.TryGetValue(c.Id, out var v);
+                    <li class="flex items-center justify-between gap-2 py-2" data-testid="checkpoint-@c.Id">
+                        <div>
+                            <div class="font-medium">@c.Name</div>
+                            <div class="muted text-xs">@(c.RoomId is not null && Model.RoomNames.TryGetValue(c.RoomId, out var rn) ? rn : "ohne Raum") · @c.X.ToString("0.0")/@c.Y.ToString("0.0") m@(v is null ? "" : $" · Median {v.MedianError:0.00} m")</div>
+                        </div>
+                        <div class="flex gap-1">
+                            <button type="button" class="btn-secondary btn-sm" data-task-start="Calibration/StartValidation" data-arg-check-point-id="@c.Id" data-select-device-id="#valDevice" data-task-status="#validationStatus" data-reload="true" data-testid="validate-@c.Id">Messen</button>
+                            <form asp-action="DeleteCheckPoint" asp-route-id="@c.Id" method="post"><button class="btn-secondary btn-sm" type="submit">×</button></form>
+                        </div>
+                    </li>
+                }
+            </ul>
+        </div>
+    </section>
+</div>
+<p class="muted mt-3">Stufe 2, den Referenzwert pro Gerät, finden Sie unter Geräte → Bearbeiten.</p>

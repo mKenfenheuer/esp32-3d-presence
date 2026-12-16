@@ -1,0 +1,44 @@
+@model List<Floor>
+@{
+    ViewData["Title"] = "Grundriss";
+}
+<div class="grid gap-4 lg:grid-cols-[1fr_22rem]">
+    <section class="card">
+        <h1 class="h1 mb-3">Etagen</h1>
+        <p class="muted mb-3">Alle Etagen teilen ein Koordinatensystem in Metern. Der Garten ist eine eigene Etage auf Ebene 0, verbunden über eine Durchgangszone.</p>
+        <div class="overflow-x-auto">
+            <table class="data-table" data-testid="floor-table">
+                <thead><tr><th>Name</th><th>ID</th><th>Ebene</th><th>Höhe</th><th>Räume</th><th>Plan</th><th></th></tr></thead>
+                <tbody>
+                @foreach (var f in Model)
+                {
+                    <tr>
+                        <td class="font-medium">@f.Name</td>
+                        <td class="muted">@f.Id</td>
+                        <td>@f.Level</td>
+                        <td>@f.Elevation.ToString("0.0#") m</td>
+                        <td>@f.Rooms.Count</td>
+                        <td>@(f.PlanImage is null ? "–" : $"{f.PlanWidthPx}×{f.PlanHeightPx}")</td>
+                        <td class="text-right"><a asp-action="Edit" asp-route-id="@f.Id" class="btn-secondary btn-sm" data-testid="edit-floor-@f.Id">Bearbeiten</a></td>
+                    </tr>
+                }
+                </tbody>
+            </table>
+        </div>
+    </section>
+    <section class="card">
+        <h2 class="h2 mb-3">Neue Etage</h2>
+        <form asp-action="Create" method="post" class="space-y-3" data-testid="floor-create">
+            <div><label class="label">Name</label><input class="input" name="Name" required placeholder="z. B. Keller" /></div>
+            <div><label class="label">ID (optional)</label><input class="input" name="Id" placeholder="wird aus dem Namen gebildet" /></div>
+            <div class="grid grid-cols-2 gap-2">
+                <div><label class="label">Ebene</label><input class="input" name="Level" type="number" value="0" /></div>
+                <div><label class="label">Höhe über Grund (m)</label><input class="input" name="Elevation" type="number" step="0.01" value="0" /></div>
+                <div><label class="label">Breite (m)</label><input class="input" name="WidthM" type="number" step="0.1" value="12" /></div>
+                <div><label class="label">Tiefe (m)</label><input class="input" name="DepthM" type="number" step="0.1" value="10" /></div>
+            </div>
+            <div><label class="label">Home-Assistant-Etagen-ID</label><input class="input" name="HaFloorId" /></div>
+            <button class="btn-primary" type="submit">Anlegen</button>
+        </form>
+    </section>
+</div>

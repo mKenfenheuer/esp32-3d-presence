@@ -1,0 +1,138 @@
+// BLE-Loc node <-> server protocol, payload schema.
+// The framing (magic, version, type, node id, sequence, timestamp, HMAC) is
+// defined in docs/protocol.md. Each datagram carries exactly one of the
+// messages below as payload; the frame's "type" byte says which one.
+//
+// Compatibility rules: never reuse or renumber a field, only add new ones.
+// Field sizes for nanopb are fixed in bleloc.options.
+
+syntax = "proto3";
+
+package bleloc.v1;
+
+option csharp_namespace = "BleLoc.Protocol.V1";
+
+// ---------------------------------------------------------------- node -> server
+
+// Frame type 0x01. One entry per received advertisement, no smoothing on the node.
+message Measurement {
+  // Device identity, see docs/protocol.md "Device ids":
+  //   irk:<irk id>            resolvable private address resolved with a server IRK
+  //   ibeacon:<uuid>-<major>-<minor>
+  //   findmy:<12 hex address>
+  //   mac:<12 hex address>    public or static random address
+  //   rpa:<12 hex address>    unresolved private address (only if enabled)
+  string device_id = 1;
+  sint32 rssi = 2;              // raw RSSI in dBm
+  sint32 tx_power = 3;          // advertised TX power / iBeacon measured power; 0 = unknown
+  uint32 age_ms = 4;            // frame timestamp minus reception time, >= 0
+  bytes address = 5;            // 6 bytes, MSB first (as printed), for findmy and on request
+  uint32 address_type = 6;      // 0 public, 1 random
+  uint32 findmy_status = 7;     // Find My status byte
+  bytes findmy_key_fragment = 8;// Find My key bytes 6..27 (22 bytes)
+  bool has_tx_power = 9;        // true if tx_power carries a value
+  string name = 10;             // local name, only while the server has requested names
+}
+
+message Measurements {
+  repeated Measurement items = 1;
+}
+
+// Frame type 0x02, every heartbeat_interval_s.
+message Heartbeat {
+  string firmware = 1;
+  uint32 uptime_s = 2;
+  uint32 free_heap = 3;
+  sint32 wifi_rssi = 4;
+  uint32 dropped_measurements = 5;   // lost because the queue was full
+  uint32 adverts_seen = 6;           // since boot
+  uint32 frames_sent = 7;            // since boot
+  uint32 config_hash = 8;
+  uint32 tracked_devices = 9;        // fingerprints currently in the table
+}
+
+// Frame type 0x03, on boot, on reconnect and on request (Command.REQUEST_HELLO).
+message Hello {
+  string board = 1;          // e.g. "m5stack-nanoc6"
+  string chip = 2;           // e.g. "esp32c6"
+  string firmware = 3;       // semantic version
+  uint32 config_hash = 4;    // hash of the currently applied Config payload, 0 = none
+  uint32 boot_count = 5;     // persisted in NVS, +1 per boot
+  uint32 session = 6;        // random per boot; the server echoes it in every reply
+  uint32 challenge = 7;      // echo of Command.challenge for REQUEST_HELLO, else 0
+  uint32 max_devices = 8;    // fingerprint table capacity of this build
+  string name = 9;           // name entered in the captive portal, may be empty
+  bytes ip = 10;             // IPv4 address, 4 bytes
+}
+
+// Frame type 0x06.
+message Enrolled {
+  bytes irk = 1;             // 16 bytes, MSB first (Bluetooth Core spec order)
+  bytes address = 2;         // identity address of the bonded peer, 6 bytes MSB first
+  string name = 3;           // device name if the peer exposed one
+}
+
+// ---------------------------------------------------------------- server -> node
+
+message KnownIrk {
+  string id = 1;             // short id, becomes "irk:<id>"
+  bytes irk = 2;             // 16 bytes, MSB first
+}
+
+// Frame type 0x04. Complete settings; the node applies all fields at once.
+message Config {
+  uint32 session = 1;                // must equal Hello.session of the current boot
+  string name = 2;
+  sint32 min_rssi = 3;               // drop weaker advertisements, default -100
+  uint32 flush_interval_ms = 4;      // max buffering before a MEASUREMENTS frame, default 50
+  uint32 heartbeat_interval_s = 5;   // default 10
+  bool report_unresolved_rpa = 6;    // send rpa:<addr> entries, default false
+  bool report_names = 7;             // include local names, default false (enrollment UI)
+  repeated KnownIrk irks = 8;
+  bool beacon_enabled = 9;           // advertise own iBeacon for node-to-node calibration
+  bytes beacon_uuid = 10;            // 16 bytes
+  uint32 beacon_major = 11;
+  uint32 beacon_minor = 12;
+  sint32 beacon_tx_ref_rssi = 13;    // measured power at 1 m, default -59
+  uint32 forget_ms = 14;             // drop idle fingerprints, default 150000
+  repeated string ignore_prefixes = 15; // device id prefixes the node never reports
+  bool led_enabled = 16;
+}
+
+// Frame type 0x05.
+message Command {
+  enum Action {
+    ACTION_NONE = 0;
+    REBOOT = 1;
+    OTA_UPDATE = 2;
+    ENROLL_START = 3;
+    ENROLL_STOP = 4;
+    REQUEST_HELLO = 5;   // accepted with any session value
+    IDENTIFY = 6;        // blink LED for identify_s seconds
+  }
+  uint32 session = 1;
+  Action action = 2;
+  string url = 3;        // OTA: http(s) URL of the firmware image
+  bytes sha256 = 4;      // OTA: 32 bytes
+  uint32 challenge = 5;  // REQUEST_HELLO: echo in Hello.challenge
+  string enroll_name = 6;// ENROLL_START: name the node advertises
+  uint32 enroll_timeout_s = 7;
+  uint32 identify_s = 8;
+}
+
+// ---------------------------------------------------------------- both directions
+
+// Frame type 0x07.
+message Ack {
+  uint32 session = 1;     // server -> node: Hello.session; node -> server: own session
+  uint32 acked_seq = 2;   // sequence number of the acknowledged frame
+  enum Result {
+    OK = 0;
+    ERROR = 1;
+    UNSUPPORTED = 2;
+    BUSY = 3;
+    INVALID = 4;
+  }
+  Result result = 3;
+  string message = 4;
+}

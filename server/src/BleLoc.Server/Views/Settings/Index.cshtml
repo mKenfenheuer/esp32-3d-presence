@@ -1,0 +1,116 @@
+@model SettingsViewModel
+@{
+    ViewData["Title"] = "Einstellungen";
+    var e = Model.Engine;
+    string I(double v) => v.ToString(System.Globalization.CultureInfo.InvariantCulture);
+}
+<h1 class="h1 mb-3">Einstellungen</h1>
+<div class="grid gap-4 xl:grid-cols-2">
+    <section class="card" data-testid="api-keys">
+        <h2 class="h2 mb-2">API-Schlüssel</h2>
+        <p class="muted mb-2">Home Assistant und andere Abnehmer verwenden einen API-Schlüssel (REST und WebSocket unter <code>/api/v1</code>). Server-ID: <span class="font-mono">@Model.ServerId</span></p>
+        @if (Model.NewApiKey is not null)
+        {
+            <div class="alert-info mb-2">Neuer Schlüssel, nur jetzt sichtbar:
+                <pre class="mt-1 overflow-x-auto font-mono text-sm" data-testid="new-api-key">@Model.NewApiKey</pre>
+            </div>
+        }
+        <form asp-action="CreateApiKey" method="post" class="mb-3 flex gap-2">
+            <input class="input" name="name" placeholder="Name, z. B. Home Assistant" data-testid="api-key-name" />
+            <button class="btn-primary whitespace-nowrap" type="submit" data-testid="api-key-create">Schlüssel erzeugen</button>
+        </form>
+        <table class="data-table">
+            <thead><tr><th>Name</th><th>Präfix</th><th>Erstellt</th><th>Zuletzt</th><th></th></tr></thead>
+            <tbody>
+            @foreach (var k in Model.ApiKeys)
+            {
+                <tr data-testid="api-key-@k.Prefix">
+                    <td>@k.Name</td><td class="font-mono">@k.Prefix…</td>
+                    <td>@k.CreatedAt.ToLocalTime().ToString("g")</td><td>@(k.LastUsed?.ToLocalTime().ToString("g") ?? "–")</td>
+                    <td class="text-right">
+                        @if (k.Revoked) { <span class="badge-off">widerrufen</span> }
+                        else
+                        {
+                            <form asp-action="RevokeApiKey" asp-route-id="@k.Id" method="post" data-confirm="Schlüssel widerrufen?"><button class="btn-secondary btn-sm" type="submit" data-testid="revoke-@k.Prefix">Widerrufen</button></form>
+                        }
+                    </td>
+                </tr>
+            }
+            </tbody>
+        </table>
+    </section>
+
+    <section class="card">
+        <h2 class="h2 mb-2">Benutzer</h2>
+        <ul class="mb-3 divide-y divide-slate-100 text-sm dark:divide-slate-700">
+            @foreach (var u in Model.Users)
+            {
+                <li class="flex items-center justify-between py-1.5">
+                    <span>@u.UserName</span>
+                    @if (u.UserName != User.Identity?.Name)
+                    {
+                        <form asp-action="DeleteUser" asp-route-id="@u.Id" method="post" data-confirm="Benutzer löschen?"><button class="btn-secondary btn-sm" type="submit">Löschen</button></form>
+                    }
+                </li>
+            }
+        </ul>
+        <form asp-action="AddUser" method="post" class="mb-3 grid grid-cols-[1fr_1fr_auto] gap-2">
+            <input class="input" name="userName" placeholder="Benutzername" required />
+            <input class="input" name="password" type="password" placeholder="Passwort" required autocomplete="new-password" />
+            <button class="btn-secondary" type="submit">Anlegen</button>
+        </form>
+        @if (!Model.IsIngress)
+        {
+            <form asp-action="ChangePassword" method="post" class="grid grid-cols-[1fr_1fr_auto] gap-2">
+                <input class="input" name="currentPassword" type="password" placeholder="Aktuelles Passwort" autocomplete="current-password" />
+                <input class="input" name="newPassword" type="password" placeholder="Neues Passwort" autocomplete="new-password" />
+                <button class="btn-secondary" type="submit">Passwort ändern</button>
+            </form>
+        }
+    </section>
+
+    <section class="card xl:col-span-2">
+        <h2 class="h2 mb-2">Ortung und Knoten</h2>
+        <form asp-action="Engine" method="post" class="grid gap-3 md:grid-cols-3 lg:grid-cols-4">
+            <div><label class="label">Referenz-RSSI 1 m (dBm)</label><input class="input" name="DefaultRefRssi" type="number" step="0.5" value="@I(e.DefaultRefRssi)" /></div>
+            <div><label class="label">Pfadverlust-Exponent</label><input class="input" name="DefaultAbsorption" type="number" step="0.05" value="@I(e.DefaultAbsorption)" /></div>
+            <div><label class="label">Knoten-Beacon 1 m (dBm)</label><input class="input" name="BeaconTxRefRssi" type="number" step="0.5" value="@I(e.BeaconTxRefRssi)" /></div>
+            <div><label class="label">Dämpfung pro Etage (dB)</label><input class="input" name="FloorAttenuationDb" type="number" step="0.5" value="@I(e.FloorAttenuationDb)" /></div>
+            <div><label class="label">Tragehöhe (m)</label><input class="input" name="CarryHeight" type="number" step="0.05" value="@I(e.CarryHeight)" /></div>
+            <div><label class="label">Max. Geschwindigkeit (m/s)</label><input class="input" name="MaxSpeed" type="number" step="0.1" value="@I(e.MaxSpeed)" /></div>
+            <div><label class="label">Partikel pro Gerät</label><input class="input" name="ParticleCount" type="number" step="50" value="@e.ParticleCount" /></div>
+            <div><label class="label">Raumwechsel ab Anteil</label><input class="input" name="RoomSwitchShare" type="number" step="0.05" value="@I(e.RoomSwitchShare)" /></div>
+            <div><label class="label">Raumwechsel Haltezeit (s)</label><input class="input" name="RoomSwitchHoldSeconds" type="number" step="0.1" value="@I(e.RoomSwitchHoldSeconds)" /></div>
+            <div><label class="label">Abwesend nach (s)</label><input class="input" name="AwayTimeoutSeconds" type="number" step="10" value="@I(e.AwayTimeoutSeconds)" data-testid="away-timeout" /></div>
+            <div><label class="label">Historie behalten (Tage)</label><input class="input" name="RetentionDays" type="number" value="@Model.RetentionDays" /></div>
+            <div class="md:col-span-2"><label class="label">Beacon-UUID der Knoten</label><input class="input font-mono" name="BeaconUuid" value="@e.BeaconUuid" /></div>
+            <div class="md:col-span-2"><label class="label">Ignorierte Kennungen (Präfixe, kommagetrennt)</label><input class="input font-mono" name="IgnorePrefixes" value="@Model.IgnorePrefixes" placeholder="z. B. mac:aabbcc" /></div>
+            <label class="flex items-center gap-2 self-end text-sm"><input type="checkbox" name="ReportUnresolvedRpa" value="true" checked="@Model.ReportUnresolvedRpa" /> Unaufgelöste private Adressen melden</label>
+            <div class="md:col-span-3 lg:col-span-4"><button class="btn-primary" type="submit" data-testid="save-engine">Speichern</button></div>
+        </form>
+    </section>
+
+    <section class="card xl:col-span-2">
+        <h2 class="h2 mb-2">Firmware</h2>
+        <p class="muted mb-2">Hochgeladene Images verteilt der Server unter Knoten → Update. Der Knoten prüft den SHA-256-Hash vor dem Flashen.</p>
+        <form asp-action="UploadFirmware" method="post" enctype="multipart/form-data" class="mb-3 flex flex-wrap items-end gap-2">
+            <input type="file" name="file" accept=".bin" class="text-sm" />
+            <div><label class="label">Version</label><input class="input w-28" name="version" placeholder="0.1.1" /></div>
+            <div><label class="label">Board</label><input class="input w-40" name="board" placeholder="m5stack-nanoc6" /></div>
+            <button class="btn-secondary" type="submit">Hochladen</button>
+        </form>
+        <table class="data-table">
+            <thead><tr><th>Version</th><th>Board</th><th>Größe</th><th>SHA-256</th><th>Hochgeladen</th><th></th></tr></thead>
+            <tbody>
+            @foreach (var f in Model.Firmware)
+            {
+                <tr>
+                    <td>@f.Version</td><td>@(f.Board ?? "alle")</td><td>@(f.Size / 1024) KiB</td>
+                    <td class="font-mono text-xs">@Convert.ToHexStringLower(f.Sha256)[..16]…</td><td>@f.UploadedAt.ToLocalTime().ToString("g")</td>
+                    <td class="text-right"><form asp-action="DeleteFirmware" asp-route-id="@f.Id" method="post"><button class="btn-secondary btn-sm" type="submit">Löschen</button></form></td>
+                </tr>
+            }
+            </tbody>
+        </table>
+    </section>
+</div>

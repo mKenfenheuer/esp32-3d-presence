@@ -1,0 +1,20 @@
+# syntax=docker/dockerfile:1
+# Node simulator for demos and integration tests. Build from the repository root:
+#   docker build -f server/Dockerfile.simulator -t bleloc-simulator .
+FROM --platform=$BUILDPLATFORM mcr.microsoft.com/dotnet/sdk:10.0 AS build
+ARG TARGETARCH
+WORKDIR /src
+COPY proto/ proto/
+COPY server/Directory.Build.props server/
+COPY server/src/BleLoc.Protocol/ server/src/BleLoc.Protocol/
+COPY server/src/BleLoc.Simulation/ server/src/BleLoc.Simulation/
+COPY server/src/BleLoc.Simulator/ server/src/BleLoc.Simulator/
+RUN dotnet publish server/src/BleLoc.Simulator/BleLoc.Simulator.csproj -c Release -a $TARGETARCH -o /app
+
+FROM mcr.microsoft.com/dotnet/runtime:10.0
+WORKDIR /app
+COPY --from=build /app ./
+COPY server/scenarios/ /app/scenarios/
+USER $APP_UID
+ENTRYPOINT ["dotnet", "BleLoc.Simulator.dll"]
+CMD ["--scenario", "/app/scenarios/demo-house.json", "--server", "bleloc:47900"]

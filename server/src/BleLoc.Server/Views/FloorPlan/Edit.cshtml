@@ -1,0 +1,84 @@
+@model Floor
+@{
+    ViewData["Title"] = $"Grundriss {Model.Name}";
+}
+<div class="mb-3 flex flex-wrap items-center gap-2">
+    <a asp-action="Index" class="btn-secondary btn-sm">← Etagen</a>
+    <h1 class="h1">Grundriss: @Model.Name</h1>
+</div>
+<div class="grid gap-4 xl:grid-cols-[1fr_22rem]">
+    <section class="card" data-module="editor" data-floor-id="@Model.Id">
+        <div class="mb-2 flex flex-wrap gap-1">
+            <button type="button" class="tab" data-mode="room" data-testid="mode-room">Raum</button>
+            <button type="button" class="tab" data-mode="wall" data-testid="mode-wall">Wand</button>
+            <button type="button" class="tab" data-mode="stairs" data-testid="mode-stairs">Treppe</button>
+            <button type="button" class="tab" data-mode="passage" data-testid="mode-passage">Durchgang</button>
+            <button type="button" class="tab" data-mode="scale" data-testid="mode-scale">Maßstab</button>
+            <button type="button" class="tab" data-mode="delete" data-testid="mode-delete">Löschen</button>
+            <span class="muted ml-auto self-center" data-coords></span>
+        </div>
+        <p class="muted mb-2" data-hint></p>
+        <div class="mb-2 flex flex-wrap items-end gap-2">
+            <div data-for-mode="room"><label class="label">Raumname</label><input class="input" name="roomName" data-testid="room-name" /></div>
+            <div data-for-mode="room"><label class="label">ID (optional)</label><input class="input" name="roomId" /></div>
+            <div data-for-mode="room"><label class="label">HA-Bereich</label><input class="input" name="haAreaId" placeholder="z. B. kuche" /></div>
+            <div data-for-mode="wall"><label class="label">Dämpfung (dB)</label><input class="input w-24" name="attenuationDb" type="number" step="0.5" value="4" /></div>
+            <div data-for-mode="stairs passage"><label class="label">Name</label><input class="input" name="zoneName" /></div>
+            <div data-for-mode="scale"><label class="label">Strecke (m)</label><input class="input w-28" name="distance" data-testid="scale-distance" /></div>
+            <button type="button" class="btn-primary" data-finish data-testid="editor-finish" disabled>Fertig</button>
+            <button type="button" class="btn-secondary" data-cancel>Verwerfen</button>
+        </div>
+        <div class="alert-error mb-2 hidden" data-error></div>
+        <div data-map></div>
+    </section>
+    <aside class="space-y-4">
+        <section class="card">
+            <h2 class="h2 mb-2">Eigenschaften</h2>
+            <form asp-action="Update" asp-route-id="@Model.Id" method="post" class="space-y-2">
+                <div><label class="label">Name</label><input class="input" name="Name" value="@Model.Name" required /></div>
+                <div class="grid grid-cols-2 gap-2">
+                    <div><label class="label">Ebene</label><input class="input" name="Level" type="number" value="@Model.Level" /></div>
+                    <div><label class="label">Höhe über Grund (m)</label><input class="input" name="Elevation" type="number" step="0.01" value="@Model.Elevation.ToString(System.Globalization.CultureInfo.InvariantCulture)" /></div>
+                    <div><label class="label">Raumhöhe (m)</label><input class="input" name="Height" type="number" step="0.01" value="@Model.Height.ToString(System.Globalization.CultureInfo.InvariantCulture)" /></div>
+                    <div><label class="label">HA-Etage</label><input class="input" name="HaFloorId" value="@Model.HaFloorId" /></div>
+                    <div><label class="label">Breite ohne Plan (m)</label><input class="input" name="WidthM" type="number" step="0.1" value="@Model.WidthM.ToString(System.Globalization.CultureInfo.InvariantCulture)" /></div>
+                    <div><label class="label">Tiefe ohne Plan (m)</label><input class="input" name="DepthM" type="number" step="0.1" value="@Model.DepthM.ToString(System.Globalization.CultureInfo.InvariantCulture)" /></div>
+                </div>
+                <button class="btn-primary" type="submit">Speichern</button>
+            </form>
+        </section>
+        <section class="card">
+            <h2 class="h2 mb-2">Grundrissbild</h2>
+            @if (Model.PlanImage is not null)
+            {
+                <p class="muted mb-2" data-testid="plan-info">@Model.PlanWidthPx × @Model.PlanHeightPx px, @Model.PixelsPerMetre.ToString("0.0") px/m</p>
+                <form asp-action="RemovePlan" asp-route-id="@Model.Id" method="post" class="mb-2"><button class="btn-secondary btn-sm" type="submit">Bild entfernen</button></form>
+            }
+            <form asp-action="Upload" asp-route-id="@Model.Id" method="post" enctype="multipart/form-data" class="space-y-2">
+                <input type="file" name="file" accept="image/*,.svg" class="block w-full text-sm" data-testid="plan-file" />
+                <button class="btn-primary" type="submit" data-testid="plan-upload">Hochladen</button>
+            </form>
+        </section>
+        <section class="card">
+            <h2 class="h2 mb-2">Räume</h2>
+            <ul class="space-y-2" data-testid="room-list">
+                @foreach (var r in Model.Rooms.OrderBy(r => r.Name))
+                {
+                    <li>
+                        <form asp-action="UpdateRoom" asp-route-id="@r.Id" method="post" class="flex items-end gap-1">
+                            <input type="hidden" name="floorId" value="@Model.Id" />
+                            <div class="flex-1"><input class="input" name="name" value="@r.Name" /></div>
+                            <div class="w-28"><input class="input" name="haAreaId" value="@r.HaAreaId" placeholder="HA-Bereich" /></div>
+                            <button class="btn-secondary btn-sm" type="submit">OK</button>
+                        </form>
+                    </li>
+                }
+            </ul>
+        </section>
+        <section class="card">
+            <form asp-action="Delete" asp-route-id="@Model.Id" method="post" data-confirm="Etage mit allen Räumen und Wänden löschen?">
+                <button class="btn-danger" type="submit">Etage löschen</button>
+            </form>
+        </section>
+    </aside>
+</div>

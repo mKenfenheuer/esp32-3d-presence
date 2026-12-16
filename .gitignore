@@ -1,0 +1,27 @@
+# .NET
+bin/
+obj/
+TestResults/
+*.user
+server/data/
+server/data-demo/
+server/src/BleLoc.Server/data/
+server/src/BleLoc.Server/wwwroot/css/app.css
+server/src/BleLoc.Server/wwwroot/js/
+
+# Node
+node_modules/
+
+# PlatformIO
+firmware/.pio/
+firmware/.vscode/
+
+# Python
+__pycache__/
+*.pyc
+.venv/
+.ruff_cache/
+.pytest_cache/
+
+# OS
+.DS_Store

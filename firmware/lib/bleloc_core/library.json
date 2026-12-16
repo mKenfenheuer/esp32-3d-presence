@@ -1,0 +1,9 @@
+{
+  "name": "bleloc_core",
+  "version": "0.1.0",
+  "description": "Platform-independent protocol logic of the BLE-Loc node: framing, HMAC, IRK resolution, device ids, retries.",
+  "license": "Apache-2.0",
+  "frameworks": "*",
+  "platforms": "*",
+  "build": { "libArchive": false }
+}

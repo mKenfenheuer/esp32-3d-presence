@@ -1,0 +1,21 @@
+@model LoginModel
+@{
+    ViewData["Title"] = "Anmelden";
+}
+<div class="mx-auto mt-16 max-w-sm card">
+    <h1 class="h1 mb-4">BLE-Loc anmelden</h1>
+    <form asp-action="Login" method="post" class="space-y-3" data-testid="login-form">
+        <div asp-validation-summary="All" class="text-sm text-rose-600" data-testid="login-error"></div>
+        <input type="hidden" asp-for="ReturnUrl" />
+        <div>
+            <label class="label" asp-for="UserName">Benutzername</label>
+            <input class="input" asp-for="UserName" autocomplete="username" autofocus />
+        </div>
+        <div>
+            <label class="label" asp-for="Password">Passwort</label>
+            <input class="input" asp-for="Password" type="password" autocomplete="current-password" />
+        </div>
+        <label class="flex items-center gap-2 text-sm"><input type="checkbox" asp-for="RememberMe" /> Angemeldet bleiben</label>
+        <button type="submit" class="btn-primary w-full justify-center">Anmelden</button>
+    </form>
+</div>

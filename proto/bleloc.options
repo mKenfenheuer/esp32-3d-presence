@@ -1,0 +1,33 @@
+# nanopb field limits. The server must stay inside these limits too,
+# otherwise the node rejects the message (docs/protocol.md, "Limits").
+bleloc.v1.Measurement.device_id          max_size:64
+bleloc.v1.Measurement.address            max_size:6 fixed_length:true
+bleloc.v1.Measurement.findmy_key_fragment max_size:22
+bleloc.v1.Measurement.name               max_size:30
+bleloc.v1.Measurements.items             max_count:32
+
+bleloc.v1.Heartbeat.firmware             max_size:24
+
+bleloc.v1.Hello.board                    max_size:32
+bleloc.v1.Hello.chip                     max_size:16
+bleloc.v1.Hello.firmware                 max_size:24
+bleloc.v1.Hello.name                     max_size:32
+bleloc.v1.Hello.ip                       max_size:4
+
+bleloc.v1.Enrolled.irk                   max_size:16
+bleloc.v1.Enrolled.address               max_size:6
+bleloc.v1.Enrolled.name                  max_size:32
+
+bleloc.v1.KnownIrk.id                    max_size:16
+bleloc.v1.KnownIrk.irk                   max_size:16
+
+bleloc.v1.Config.name                    max_size:32
+bleloc.v1.Config.irks                    max_count:24
+bleloc.v1.Config.beacon_uuid             max_size:16
+bleloc.v1.Config.ignore_prefixes         max_count:8 max_size:16
+
+bleloc.v1.Command.url                    max_size:200
+bleloc.v1.Command.sha256                 max_size:32
+bleloc.v1.Command.enroll_name            max_size:32
+
+bleloc.v1.Ack.message                    max_size:64

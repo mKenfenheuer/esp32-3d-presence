@@ -1,0 +1,16 @@
+@{
+    ViewData["Title"] = "Live-Karte";
+}
+<div data-module="live" class="grid gap-4 lg:grid-cols-[1fr_20rem]">
+    <section class="card">
+        <div class="mb-2 flex items-center justify-between">
+            <h1 class="h1">Live-Karte</h1>
+            <span class="badge-neutral" data-connection>verbinde …</span>
+        </div>
+        <partial name="_MapPanel" />
+    </section>
+    <aside class="card">
+        <h2 class="h2 mb-2">Geräte</h2>
+        <ul class="divide-y divide-slate-100 dark:divide-slate-700" data-device-list data-testid="device-list"></ul>
+    </aside>
+</div>

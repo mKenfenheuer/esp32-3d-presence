@@ -1,0 +1,16 @@
+configuration:
+  log_level:
+    name: Log-Level
+    description: Detailgrad des Server-Logs. Debug nur zur Fehlersuche verwenden.
+  http_port:
+    name: HTTP-Port
+    description: Port der Weboberfläche und der API im Host-Netz. Ingress funktioniert mit jedem Port.
+  udp_port:
+    name: UDP-Port
+    description: Port, an den die Knoten ihre Messwerte senden. Auf allen Knoten ebenfalls ändern.
+  history_retention_days:
+    name: Aufbewahrung der Historie (Tage)
+    description: Anzahl der Tage, die der Server die Raumhistorie jedes Geräts behält.
+  server_name:
+    name: Servername
+    description: Name in der Weboberfläche und in Home Assistant.

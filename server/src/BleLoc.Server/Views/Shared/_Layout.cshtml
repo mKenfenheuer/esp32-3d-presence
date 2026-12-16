@@ -1,0 +1,63 @@
+@{
+    var controller = ViewContext.RouteData.Values["controller"]?.ToString();
+    var authenticated = User.Identity?.IsAuthenticated == true;
+    var ingress = User.Identity?.AuthenticationType == AuthSchemes.Ingress;
+    var nav = new (string Controller, string Label)[]
+    {
+        ("Home", "Live-Karte"), ("FloorPlan", "Grundriss"), ("Nodes", "Knoten"), ("Devices", "Geräte"),
+        ("Calibration", "Kalibrierung"), ("History", "Historie"), ("Diagnostics", "Diagnose"), ("Settings", "Einstellungen"),
+    };
+}
+<!DOCTYPE html>
+<html lang="de">
+<head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <meta name="csrf-token" content="@Xsrf.GetAndStoreTokens(Context).RequestToken" />
+    <title>@ViewData["Title"] · BLE-Loc</title>
+    <link rel="icon" href="~/favicon.ico" />
+    <link rel="stylesheet" href="~/css/app.css" asp-append-version="true" />
+</head>
+<body class="min-h-screen bg-slate-100 text-slate-900 dark:bg-slate-950 dark:text-slate-100" data-base="@(Context.Request.PathBase)/">
+    @if (authenticated)
+    {
+        <header class="border-b border-slate-200 bg-white dark:border-slate-800 dark:bg-slate-900">
+            <div class="mx-auto flex max-w-screen-2xl flex-wrap items-center gap-2 px-4 py-2">
+                <a href="~/" class="mr-4 flex items-center gap-2 font-semibold text-sky-700 dark:text-sky-400">
+                    <svg viewBox="0 0 24 24" class="h-6 w-6" fill="currentColor" aria-hidden="true"><path d="M12 2a7 7 0 0 0-7 7c0 5.25 7 13 7 13s7-7.75 7-13a7 7 0 0 0-7-7Zm0 9.5A2.5 2.5 0 1 1 12 6.5a2.5 2.5 0 0 1 0 5Z" /></svg>
+                    BLE-Loc
+                </a>
+                <button type="button" class="btn-secondary btn-sm ml-auto lg:hidden" data-nav-toggle aria-label="Menü">Menü</button>
+                <nav class="hidden w-full flex-col gap-1 lg:flex lg:w-auto lg:flex-row" data-nav>
+                    @foreach (var (c, label) in nav)
+                    {
+                        <a asp-controller="@c" asp-action="Index" class="tab @(c == controller ? "tab-active" : "")" data-testid="nav-@c.ToLowerInvariant()">@label</a>
+                    }
+                </nav>
+                <div class="flex w-full items-center gap-2 text-sm lg:ml-auto lg:w-auto">
+                    <span class="muted" data-testid="user-name">@User.Identity!.Name</span>
+                    @if (!ingress)
+                    {
+                        <form asp-controller="Account" asp-action="Logout" method="post">
+                            <button type="submit" class="btn-secondary btn-sm" data-testid="logout">Abmelden</button>
+                        </form>
+                    }
+                </div>
+            </div>
+        </header>
+    }
+    <main class="mx-auto max-w-screen-2xl px-4 py-4">
+        @if (TempData["Message"] is string message)
+        {
+            <div class="alert-info mb-4" data-testid="flash">@message</div>
+        }
+        @if (TempData["Error"] is string error)
+        {
+            <div class="alert-error mb-4" data-testid="flash-error">@error</div>
+        }
+        @RenderBody()
+    </main>
+    <script src="~/js/app.js" asp-append-version="true"></script>
+    @await RenderSectionAsync("Scripts", required: false)
+</body>
+</html>

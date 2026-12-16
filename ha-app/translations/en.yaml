@@ -1,0 +1,16 @@
+configuration:
+  log_level:
+    name: Log level
+    description: Detail of the server log. Use debug only for troubleshooting.
+  http_port:
+    name: HTTP port
+    description: Port of the web UI and the API on the host network. Ingress keeps working on any port.
+  udp_port:
+    name: UDP port
+    description: Port on which the nodes send their measurements. Change it on all nodes as well.
+  history_retention_days:
+    name: History retention (days)
+    description: Number of days the server keeps the room history of each device.
+  server_name:
+    name: Server name
+    description: Name shown in the web UI and in Home Assistant.

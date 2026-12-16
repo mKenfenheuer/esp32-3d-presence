@@ -1,0 +1,21 @@
+{
+  "name": "bleloc-clientapp",
+  "private": true,
+  "version": "0.1.0",
+  "license": "Apache-2.0",
+  "scripts": {
+    "build:css": "tailwindcss -i ./src/app.css -o ../wwwroot/css/app.css --minify",
+    "build:js": "esbuild ./src/app.ts --bundle --minify --sourcemap --target=es2020 --format=iife --outfile=../wwwroot/js/app.js",
+    "build": "npm run build:css && npm run build:js",
+    "typecheck": "tsc --noEmit"
+  },
+  "dependencies": {
+    "@microsoft/signalr": "^10.0.0"
+  },
+  "devDependencies": {
+    "@tailwindcss/cli": "^4.1.0",
+    "esbuild": "^0.25.0",
+    "tailwindcss": "^4.1.0",
+    "typescript": "^5.9.0"
+  }
+}

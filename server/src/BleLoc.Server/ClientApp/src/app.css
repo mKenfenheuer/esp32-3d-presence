@@ -1,0 +1,53 @@
+@import "tailwindcss";
+@source "../../Views";
+@source "./";
+
+@utility btn { @apply inline-flex items-center gap-1 rounded-md px-3 py-1.5 text-sm font-medium shadow-sm transition disabled:opacity-50 cursor-pointer; }
+@utility btn-primary { @apply btn bg-sky-600 text-white hover:bg-sky-700; }
+@utility btn-secondary { @apply btn bg-white text-slate-700 ring-1 ring-slate-300 hover:bg-slate-50 dark:bg-slate-800 dark:text-slate-200 dark:ring-slate-600 dark:hover:bg-slate-700; }
+@utility btn-danger { @apply btn bg-rose-600 text-white hover:bg-rose-700; }
+@utility btn-sm { @apply px-2 py-1 text-xs; }
+@utility card { @apply rounded-lg bg-white p-4 shadow-sm ring-1 ring-slate-200 dark:bg-slate-800 dark:ring-slate-700; }
+@utility input { @apply block w-full rounded-md border-0 bg-white px-2 py-1.5 text-sm text-slate-900 ring-1 ring-slate-300 focus:ring-2 focus:ring-sky-500 dark:bg-slate-900 dark:text-slate-100 dark:ring-slate-600; }
+@utility label { @apply mb-1 block text-xs font-medium text-slate-600 dark:text-slate-300; }
+@utility data-table { @apply min-w-full divide-y divide-slate-200 text-sm dark:divide-slate-700; }
+.data-table th { @apply px-3 py-2 text-left text-xs font-semibold uppercase tracking-wide text-slate-500 dark:text-slate-400; }
+.data-table td { @apply px-3 py-2 align-top; }
+.data-table tbody tr { @apply border-t border-slate-100 dark:border-slate-700; }
+@utility badge { @apply inline-flex items-center rounded-full px-2 py-0.5 text-xs font-medium; }
+@utility badge-on { @apply badge bg-emerald-100 text-emerald-800 dark:bg-emerald-900 dark:text-emerald-200; }
+@utility badge-off { @apply badge bg-rose-100 text-rose-800 dark:bg-rose-900 dark:text-rose-200; }
+@utility badge-neutral { @apply badge bg-slate-100 text-slate-700 dark:bg-slate-700 dark:text-slate-200; }
+@utility h1 { @apply text-xl font-semibold text-slate-900 dark:text-slate-100; }
+@utility h2 { @apply text-base font-semibold text-slate-800 dark:text-slate-200; }
+@utility muted { @apply text-sm text-slate-500 dark:text-slate-400; }
+@utility alert { @apply rounded-md px-3 py-2 text-sm; }
+@utility alert-info { @apply alert bg-sky-50 text-sky-900 ring-1 ring-sky-200 dark:bg-sky-950 dark:text-sky-100 dark:ring-sky-800; }
+@utility alert-error { @apply alert bg-rose-50 text-rose-900 ring-1 ring-rose-200 dark:bg-rose-950 dark:text-rose-100 dark:ring-rose-800; }
+@utility alert-warn { @apply alert bg-amber-50 text-amber-900 ring-1 ring-amber-200 dark:bg-amber-950 dark:text-amber-100 dark:ring-amber-800; }
+@utility map-svg { @apply w-full rounded-md bg-slate-50 ring-1 ring-slate-200 select-none dark:bg-slate-900 dark:ring-slate-700; touch-action: none; }
+@utility tab { @apply rounded-md px-3 py-1 text-sm font-medium text-slate-600 hover:bg-slate-100 dark:text-slate-300 dark:hover:bg-slate-700; }
+@utility tab-active { @apply bg-sky-600 text-white hover:bg-sky-600 dark:text-white dark:hover:bg-sky-600; }
+/* SVG map styles (sizes in metres, the viewBox is in metres) */
+.map-room { fill: rgb(148 163 184 / 0.12); stroke: rgb(100 116 139); stroke-width: 0.04; }
+.map-room.occupied { fill: rgb(14 165 233 / 0.25); stroke: rgb(2 132 199); }
+.map-room-label { font-size: 0.35px; fill: rgb(71 85 105); pointer-events: none; }
+.map-wall { stroke: rgb(30 41 59); stroke-width: 0.1; stroke-linecap: round; }
+.map-zone { fill: rgb(245 158 11 / 0.2); stroke: rgb(217 119 6); stroke-width: 0.03; stroke-dasharray: 0.1 0.1; }
+.map-node { fill: rgb(16 185 129); stroke: white; stroke-width: 0.04; }
+.map-node.offline { fill: rgb(225 29 72); }
+.map-node-label { font-size: 0.25px; fill: rgb(100 116 139); pointer-events: none; }
+.map-device { fill: rgb(2 132 199); stroke: white; stroke-width: 0.05; transition: cx 0.15s linear, cy 0.15s linear; }
+.map-device.item { fill: rgb(217 70 239); }
+.map-uncertainty { fill: rgb(14 165 233 / 0.12); stroke: rgb(14 165 233 / 0.5); stroke-width: 0.02; transition: cx 0.15s linear, cy 0.15s linear, r 0.15s linear; }
+.map-device-label { font-size: 0.3px; fill: rgb(15 23 42); font-weight: 600; pointer-events: none; }
+.map-draft { fill: rgb(14 165 233 / 0.2); stroke: rgb(14 165 233); stroke-width: 0.05; }
+.map-point { fill: rgb(234 88 12); stroke: white; stroke-width: 0.03; }
+.map-particle { fill: rgb(234 88 12 / 0.35); }
+.map-marker { fill: none; stroke: rgb(234 88 12); stroke-width: 0.06; }
+.map-grid { stroke: rgb(148 163 184 / 0.25); stroke-width: 0.01; }
+@media (prefers-color-scheme: dark) {
+  .map-room-label, .map-node-label { fill: rgb(203 213 225); }
+  .map-device-label { fill: rgb(241 245 249); }
+  .map-wall { stroke: rgb(226 232 240); }
+}

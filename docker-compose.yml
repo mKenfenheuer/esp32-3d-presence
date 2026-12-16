@@ -1,0 +1,34 @@
+# BLE-Loc standalone.
+#   docker compose up -d                   server only (real nodes)
+#   docker compose --profile demo up -d    server + simulated demo house
+# For mDNS discovery by the nodes and Home Assistant use network_mode: host
+# (Linux only) instead of the port mappings.
+services:
+  bleloc:
+    build:
+      context: .
+      dockerfile: server/Dockerfile
+    image: bleloc-server:local
+    restart: unless-stopped
+    ports:
+      - "8080:8080/tcp"
+      - "47900:47900/udp"
+    volumes:
+      - bleloc-data:/data
+    environment:
+      TZ: Europe/Berlin
+      # Demo only: import the scenario (floors, rooms, node keys) into an empty database.
+      BleLoc__SeedScenario: ${BLELOC_SEED_SCENARIO:-}
+
+  simulator:
+    profiles: ["demo"]
+    build:
+      context: .
+      dockerfile: server/Dockerfile.simulator
+    image: bleloc-simulator:local
+    depends_on:
+      - bleloc
+    command: ["--scenario", "/app/scenarios/demo-house.json", "--server", "bleloc:47900"]
+
+volumes:
+  bleloc-data:

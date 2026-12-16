@@ -1,0 +1,5 @@
+# Home Assistant app repository. Add the repository URL under
+# Settings → Apps → App store → ⋮ → Repositories.
+name: BLE-Loc
+url: https://github.com/mKenfenheuer/esp32-3d-presence
+maintainer: Max

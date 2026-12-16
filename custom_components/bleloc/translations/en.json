@@ -1,0 +1,73 @@
+{
+  "config": {
+    "flow_title": "{name}",
+    "step": {
+      "user": {
+        "title": "Connect to a BLE-Loc server",
+        "description": "Enter the address of the BLE-Loc server and an API key from Settings → API keys in its web UI.",
+        "data": {
+          "host": "Host",
+          "port": "Port",
+          "api_key": "API key"
+        },
+        "data_description": {
+          "host": "Host name or IP address of the BLE-Loc server.",
+          "port": "HTTP port of the server, 8080 by default.",
+          "api_key": "Create the key in the BLE-Loc web UI under Settings → API keys."
+        }
+      },
+      "zeroconf_confirm": {
+        "title": "BLE-Loc server found",
+        "description": "Home Assistant found a BLE-Loc server at {host}:{port}. Enter an API key from Settings → API keys in its web UI.",
+        "data": {
+          "api_key": "API key"
+        }
+      },
+      "hassio_confirm": {
+        "title": "BLE-Loc via Home Assistant app",
+        "description": "Set up Home Assistant to use the BLE-Loc server provided by the app {addon}?"
+      },
+      "reauth_confirm": {
+        "title": "BLE-Loc API key rejected",
+        "description": "The BLE-Loc server at {host} no longer accepts the stored API key. Enter a new key.",
+        "data": {
+          "api_key": "API key"
+        }
+      }
+    },
+    "error": {
+      "cannot_connect": "Failed to connect to the BLE-Loc server.",
+      "invalid_auth": "The server rejected the API key.",
+      "unknown": "Unexpected error."
+    },
+    "abort": {
+      "already_configured": "This BLE-Loc server is already configured.",
+      "already_in_progress": "The setup of this server is already in progress.",
+      "invalid_discovery": "The discovery data is incomplete.",
+      "reauth_successful": "The API key was updated.",
+      "wrong_server": "The address belongs to a different BLE-Loc server."
+    }
+  },
+  "entity": {
+    "sensor": {
+      "room": {
+        "name": "Room"
+      },
+      "floor": {
+        "name": "Floor"
+      },
+      "persons": {
+        "name": "Persons",
+        "unit_of_measurement": "persons"
+      }
+    },
+    "binary_sensor": {
+      "occupied": {
+        "name": "Occupied"
+      },
+      "online": {
+        "name": "Online"
+      }
+    }
+  }
+}

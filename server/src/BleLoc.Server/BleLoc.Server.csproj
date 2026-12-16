@@ -1,0 +1,41 @@
+<Project Sdk="Microsoft.NET.Sdk.Web">
+
+  <PropertyGroup>
+    <UserSecretsId>bleloc-server</UserSecretsId>
+    <AssemblyName>BleLoc.Server</AssemblyName>
+    <ClientAppDir>$(MSBuildProjectDirectory)/ClientApp</ClientAppDir>
+  </PropertyGroup>
+
+  <ItemGroup>
+    <PackageReference Include="Makaretu.Dns.Multicast.New" Version="0.38.0" />
+    <PackageReference Include="MathNet.Numerics" Version="5.0.0" />
+    <PackageReference Include="Microsoft.AspNetCore.Identity.EntityFrameworkCore" Version="10.0.16" />
+    <PackageReference Include="Microsoft.EntityFrameworkCore.Design" Version="10.0.16">
+      <IncludeAssets>runtime; build; native; contentfiles; analyzers; buildtransitive</IncludeAssets>
+      <PrivateAssets>all</PrivateAssets>
+    </PackageReference>
+    <PackageReference Include="Microsoft.EntityFrameworkCore.Sqlite" Version="10.0.16" />
+  </ItemGroup>
+
+  <ItemGroup>
+    <ProjectReference Include="../BleLoc.Protocol/BleLoc.Protocol.csproj" />
+    <ProjectReference Include="..\BleLoc.Simulation\BleLoc.Simulation.csproj" />
+  </ItemGroup>
+
+  <ItemGroup>
+    <InternalsVisibleTo Include="BleLoc.Tests" />
+    <InternalsVisibleTo Include="BleLoc.UiTests" />
+    <Content Remove="ClientApp/**" />
+    <None Remove="ClientApp/**" />
+    <None Include="ClientApp/**" Exclude="ClientApp/node_modules/**" />
+  </ItemGroup>
+
+  <!-- Tailwind CSS and TypeScript bundles. Skipped with -p:SkipClientBuild=true (Docker builds them in a node stage). -->
+  <Target Name="ClientInstall" BeforeTargets="ClientBuild" Condition="'$(SkipClientBuild)' != 'true' And Exists('$(ClientAppDir)/package.json') And !Exists('$(ClientAppDir)/node_modules')">
+    <Exec Command="npm ci --no-audit --no-fund" WorkingDirectory="$(ClientAppDir)" />
+  </Target>
+  <Target Name="ClientBuild" BeforeTargets="BeforeBuild" Condition="'$(SkipClientBuild)' != 'true' And Exists('$(ClientAppDir)/package.json')" Inputs="@(None-&gt;WithMetadataValue('Extension', '.ts'));@(None-&gt;WithMetadataValue('Extension', '.css'));$(ClientAppDir)/package.json" Outputs="$(MSBuildProjectDirectory)/wwwroot/css/app.css;$(MSBuildProjectDirectory)/wwwroot/js/app.js">
+    <Exec Command="npm run build" WorkingDirectory="$(ClientAppDir)" />
+  </Target>
+
+</Project>

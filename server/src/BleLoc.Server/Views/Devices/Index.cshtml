@@ -1,0 +1,89 @@
+@model DevicesViewModel
+@{
+    ViewData["Title"] = "Geräte";
+    string NodeName(string? id) => id is null ? "–" : Model.Nodes.FirstOrDefault(n => n.Id == id) is { } n && !string.IsNullOrEmpty(n.Name) ? n.Name : id;
+    var candidates = Model.Nearby.Where(n => !n.Id.StartsWith("findmy:")).Take(50).ToList();
+}
+<div class="grid gap-4 xl:grid-cols-[1fr_26rem]">
+    <section class="card overflow-x-auto">
+        <h1 class="h1 mb-3">Geräte</h1>
+        <table class="data-table" data-testid="device-table">
+            <thead><tr><th>Name</th><th>Kennung</th><th>Aufenthalt</th><th>Referenz</th><th>Historie</th><th></th></tr></thead>
+            <tbody>
+            @foreach (var d in Model.Devices)
+            {
+                Model.Live.TryGetValue(d.Id, out var l);
+                <tr data-testid="device-row-@d.Id">
+                    <td><div class="font-medium">@d.Name</div><div class="muted text-xs">@(d.Kind == DeviceKind.Person ? "Person" : "Gegenstand")@(d.Person is null ? "" : $" · {d.Person}")@(d.Enabled ? "" : " · deaktiviert")</div></td>
+                    <td class="font-mono text-xs">@d.Identifier</td>
+                    <td>@(l is null || !l.Home ? "abwesend" : $"{l.RoomName ?? "unbekannt"} ({l.FloorName})")</td>
+                    <td>@(d.RefRssi is null ? "Standard" : $"{d.RefRssi:0.0} dBm")</td>
+                    <td>@(d.HistoryEnabled ? "an" : "aus")</td>
+                    <td class="text-right"><a asp-action="Edit" asp-route-id="@d.Id" class="btn-secondary btn-sm" data-testid="edit-device-@d.Id">Bearbeiten</a></td>
+                </tr>
+            }
+            </tbody>
+        </table>
+    </section>
+
+    <aside class="space-y-3">
+        <details class="card" open>
+            <summary class="h2 cursor-pointer" data-testid="add-irk">Smartphone per IRK</summary>
+            <p class="muted my-2">iPhones und Android-Geräte wechseln ihre Adresse. Mit dem Identity Resolving Key (IRK) bleiben sie erkennbar.</p>
+            <div class="mb-3 rounded-md bg-slate-50 p-2 dark:bg-slate-900" data-module="enrollment">
+                <div class="mb-1 text-sm font-medium">IRK am Knoten erfassen</div>
+                <div class="flex flex-wrap gap-2">
+                    <select class="input w-40" name="enrollNode">@foreach (var n in Model.Nodes) { <option value="@n.Id">@NodeName(n.Id)</option> }</select>
+                    <input class="input w-32" name="enrollName" value="BLE-Loc" />
+                    <button type="button" class="btn-secondary btn-sm" data-enroll-start>Koppeln starten</button>
+                </div>
+                <div class="mt-2 text-sm" data-enroll-status></div>
+            </div>
+            <form asp-action="Create" method="post" class="space-y-2" data-testid="form-irk">
+                <input type="hidden" name="Mode" value="irk" />
+                <partial name="_Common" />
+                <div><label class="label">IRK (32 Hex-Zeichen)</label><input class="input font-mono" name="Irk" required pattern="[0-9a-fA-F: ]{32,47}" /></div>
+                <input type="hidden" name="Icon" value="mdi:cellphone" />
+                <button class="btn-primary" type="submit">Einlernen</button>
+            </form>
+        </details>
+
+        <details class="card">
+            <summary class="h2 cursor-pointer" data-testid="add-address">Tag per Adresse oder iBeacon</summary>
+            <p class="muted my-2">Geräte mit fester Adresse, die die Knoten gerade empfangen. Stärkster Empfang zuerst.</p>
+            <form asp-action="Create" method="post" class="space-y-2" data-testid="form-address">
+                <input type="hidden" name="Mode" value="address" />
+                <partial name="_Common" />
+                <div>
+                    <label class="label">Gerät in der Nähe</label>
+                    <select class="input font-mono text-xs" name="Identifier" data-testid="nearby-select">
+                        @foreach (var n in candidates.OrderByDescending(n => n.MaxRssi))
+                        {
+                            <option value="@n.Id">@n.Id · @n.MaxRssi dBm · @NodeName(n.StrongestNode)@(n.Name is null ? "" : $" · {n.Name}")</option>
+                        }
+                    </select>
+                </div>
+                <input type="hidden" name="Icon" value="mdi:tag" />
+                <button class="btn-primary" type="submit" disabled="@(candidates.Count == 0)">Einlernen</button>
+                @if (candidates.Count == 0) { <p class="muted">Zurzeit empfangen die Knoten kein unbekanntes Gerät.</p> }
+            </form>
+        </details>
+
+        <details class="card">
+            <summary class="h2 cursor-pointer" data-testid="add-findmy">Find-My-Tag einlernen</summary>
+            <p class="muted my-2">Legen Sie das AirTag direkt an einen Knoten und wählen Sie diesen Knoten. Der Server übernimmt die Find-My-Adresse mit dem stärksten Empfang.</p>
+            <form asp-action="Create" method="post" class="space-y-2" data-testid="form-findmy">
+                <input type="hidden" name="Mode" value="findmy" />
+                <div><label class="label">Name</label><input class="input" name="Name" required placeholder="z. B. Schlüssel Max" /></div>
+                <div><label class="label">Person</label><input class="input" name="Person" /></div>
+                <div>
+                    <label class="label">Knoten</label>
+                    <select class="input" name="NodeId" data-testid="findmy-node">@foreach (var n in Model.Nodes) { <option value="@n.Id">@NodeName(n.Id)</option> }</select>
+                </div>
+                <input type="hidden" name="Kind" value="Item" />
+                <input type="hidden" name="Icon" value="mdi:tag-search" />
+                <button class="btn-primary" type="submit">Einlernen</button>
+            </form>
+        </details>
+    </aside>
+</div>

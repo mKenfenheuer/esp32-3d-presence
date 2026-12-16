@@ -1,0 +1,45 @@
+@model BleLoc.Server.Data.Node
+@{
+    ViewData["Title"] = "Knoten bearbeiten";
+    var floors = (List<Floor>)ViewBag.Floors;
+    var status = ViewBag.Status as BleLoc.Server.Transport.NodeStatus;
+    string Inv(double? v) => v?.ToString(System.Globalization.CultureInfo.InvariantCulture) ?? "";
+}
+<div class="grid max-w-4xl gap-4 md:grid-cols-2">
+    <section class="card">
+        <h1 class="h1 mb-3">Knoten @Model.Id</h1>
+        <form asp-action="Edit" asp-route-id="@Model.Id" method="post" class="space-y-3" data-testid="node-edit">
+            <div><label class="label">Name</label><input class="input" name="Name" value="@Model.Name" maxlength="31" /></div>
+            <div>
+                <label class="label">Etage</label>
+                <select class="input" name="FloorId">
+                    <option value="">— nicht platziert —</option>
+                    @foreach (var f in floors) { <option value="@f.Id" selected="@(f.Id == Model.FloorId)">@f.Name</option> }
+                </select>
+            </div>
+            <div class="grid grid-cols-3 gap-2">
+                <div><label class="label">x (m)</label><input class="input" name="X" type="number" step="0.01" value="@Inv(Model.X)" /></div>
+                <div><label class="label">y (m)</label><input class="input" name="Y" type="number" step="0.01" value="@Inv(Model.Y)" /></div>
+                <div><label class="label">Höhe (m)</label><input class="input" name="Z" type="number" step="0.01" value="@Inv(Model.Z)" /></div>
+            </div>
+            <label class="flex items-center gap-2 text-sm"><input type="checkbox" name="LedEnabled" value="true" checked="@Model.LedEnabled" /> Status-LED aktiv</label>
+            <label class="flex items-center gap-2 text-sm"><input type="checkbox" name="Enabled" value="true" checked="@Model.Enabled" /> Knoten aktiv</label>
+            <button class="btn-primary" type="submit">Speichern</button>
+        </form>
+    </section>
+    <section class="card space-y-3">
+        <h2 class="h2">Kalibrierung</h2>
+        <dl class="grid grid-cols-[10rem_1fr] gap-1 text-sm">
+            <dt class="muted">RX-Offset</dt><dd>@Model.RxOffset.ToString("0.0") dB</dd>
+            <dt class="muted">Pfadverlust-Exponent</dt><dd>@Model.Absorption.ToString("0.00")</dd>
+            <dt class="muted">Kalibriert</dt><dd>@(Model.CalibratedAt?.ToLocalTime().ToString("g") ?? "nie")</dd>
+            <dt class="muted">Status</dt><dd>@(status?.Online == true ? "online" : "offline"), Heap @(status?.FreeHeap ?? 0) B, Uptime @(status?.UptimeSeconds ?? 0) s</dd>
+        </dl>
+        <form asp-action="RegenerateKey" asp-route-id="@Model.Id" method="post" data-confirm="Neuen Schlüssel erzeugen? Der Knoten muss danach neu eingerichtet werden.">
+            <button class="btn-secondary" type="submit">Neuen Schlüssel erzeugen</button>
+        </form>
+        <form asp-action="Delete" asp-route-id="@Model.Id" method="post" data-confirm="Knoten löschen?">
+            <button class="btn-danger" type="submit">Knoten löschen</button>
+        </form>
+    </section>
+</div>
