@@ -88,7 +88,7 @@ These numbers show that the algorithms work as intended; they do not predict the
 | Firmware | builds for all four boards, host tests pass; hotspot, web UI and fallback tested on a NanoC6 with an on-device self-test |
 | Server | engine, UDP protocol, API, calibration, history and simulator tested; Docker image and compose demo run with 22 simulated nodes |
 | Web UI | all pages implemented, 18 Playwright scenarios pass (desktop and mobile) |
-| Home Assistant app | configuration written; not yet installed on a Supervisor |
+| Home Assistant app | installed and running on Home Assistant OS 18.4 (amd64) |
 | Integration | tested with Home Assistant 2026.10 against a fake and the real server |
 | CI | GitHub Actions: [tests](.github/workflows/ci.yml) and [server image](.github/workflows/image.yml); [.gitlab-ci.yml](.gitlab-ci.yml) for a GitLab mirror |
 
