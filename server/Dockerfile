@@ -1,4 +1,3 @@
-# syntax=docker/dockerfile:1
 # BLE-Loc server image. Build from the repository root:
 #   docker build -f server/Dockerfile -t bleloc-server .
 # Multi-arch: docker buildx build --platform linux/amd64,linux/arm64 -f server/Dockerfile .
