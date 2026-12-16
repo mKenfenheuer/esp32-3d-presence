@@ -24,6 +24,8 @@ public sealed class NodeConfigBuilder(IServiceScopeFactory scopes, SettingsServi
             .ToListAsync(ct);
 
         var engine = settings.Engine;
+        // While a device is being added, nodes report names and details and scan actively.
+        var scan = scope.ServiceProvider.GetService<DeviceSetupService>()?.ScanActive ?? false;
         var cfg = new Config
         {
             Session = session,
@@ -31,8 +33,8 @@ public sealed class NodeConfigBuilder(IServiceScopeFactory scopes, SettingsServi
             MinRssi = -100,
             FlushIntervalMs = 50,
             HeartbeatIntervalS = 10,
-            ReportUnresolvedRpa = settings.ReportUnresolvedRpa,
-            ReportNames = false,
+            ReportUnresolvedRpa = settings.ReportUnresolvedRpa || scan,
+            ReportNames = scan,
             BeaconEnabled = true,
             BeaconUuid = ByteString.CopyFrom(engine.BeaconUuid.ToByteArray(bigEndian: true)),
             BeaconMajor = (uint)node.BeaconMajor,

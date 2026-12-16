@@ -1,0 +1,49 @@
+@model HaSelect
+@inject HaRegistry Registry
+@if (!Registry.Known)
+{
+    <input class="input @Model.CssClass" name="@Model.Name" value="@Model.Value" placeholder="@(Model.Area ? "z. B. kueche" : "z. B. erdgeschoss")" data-testid="@Model.TestId" autocomplete="off" />
+}
+else
+{
+    var known = Model.Value is null || (Model.Area ? Registry.Area(Model.Value) is not null : Registry.Floor(Model.Value) is not null);
+    <select class="input @Model.CssClass" name="@Model.Name" data-testid="@Model.TestId" data-fill="@Model.Fill">
+        <option value="">Keine Zuordnung</option>
+        @if (!Model.Area)
+        {
+            foreach (var f in Registry.Floors)
+            {
+                <option value="@f.FloorId" selected="@(f.FloorId == Model.Value)" data-level="@f.Level">@f.Name</option>
+            }
+        }
+        else
+        {
+            var floors = Registry.Floors.OrderBy(f => f.FloorId == Model.PreferFloorId ? 0 : 1).ToList();
+            foreach (var f in floors)
+            {
+                var areas = Registry.Areas.Where(a => a.FloorId == f.FloorId).ToList();
+                if (areas.Count == 0) continue;
+                <optgroup label="@f.Name">
+                    @foreach (var a in areas)
+                    {
+                        <option value="@a.AreaId" selected="@(a.AreaId == Model.Value)">@a.Name</option>
+                    }
+                </optgroup>
+            }
+            var loose = Registry.Areas.Where(a => a.FloorId is null || Registry.Floor(a.FloorId) is null).ToList();
+            if (loose.Count > 0)
+            {
+                <optgroup label="@(Registry.Floors.Count > 0 ? "Ohne Etage" : "Bereiche")">
+                    @foreach (var a in loose)
+                    {
+                        <option value="@a.AreaId" selected="@(a.AreaId == Model.Value)">@a.Name</option>
+                    }
+                </optgroup>
+            }
+        }
+        @if (!known)
+        {
+            <option value="@Model.Value" selected>@Model.Value (fehlt in HA)</option>
+        }
+    </select>
+}

@@ -32,6 +32,8 @@ std::atomic<uint32_t> s_seen{0};
 std::atomic<uint32_t> s_dropped{0};
 uint8_t s_own_addr_type = BLE_OWN_ADDR_PUBLIC;
 bool s_beacon_active = false;
+std::atomic<bool> s_scan_paused{false};
+bool s_scan_active_mode = false;  // active scanning (scan responses) while names are requested
 
 void start_scan();
 
@@ -79,7 +81,11 @@ void handle_disc(const ble_gap_disc_desc& d) {
   m.findmy_status = info.findmy_status;
   m.fragment_len = info.findmy_fragment_len;
   std::memcpy(m.fragment, info.findmy_fragment, sizeof(m.fragment));
-  if (names) std::memcpy(m.name, info.name, sizeof(m.name));
+  if (names) {
+    std::memcpy(m.name, info.name, sizeof(m.name));
+    m.connectable = d.event_type == BLE_HCI_ADV_RPT_EVTYPE_ADV_IND || d.event_type == BLE_HCI_ADV_RPT_EVTYPE_DIR_IND;
+    m.company_id = info.company_id;
+  }
   if (xQueueSend(s_queue, &m, 0) != pdTRUE) s_dropped.fetch_add(1, std::memory_order_relaxed);
 }
 
@@ -89,7 +95,7 @@ int scan_event(ble_gap_event* ev, void*) {
       handle_disc(ev->disc);
       break;
     case BLE_GAP_EVENT_DISC_COMPLETE:
-      start_scan();
+      if (!s_scan_paused) start_scan();
       break;
     default:
       break;
@@ -98,10 +104,17 @@ int scan_event(ble_gap_event* ev, void*) {
 }
 
 void start_scan() {
+  if (s_scan_paused) return;
+  settings::lock();
+  const bool active = settings::current().report_names;
+  settings::unlock();
   ble_gap_disc_params p = {};
   p.itvl = 0x60;    // 60 ms
   p.window = 0x60;  // window == interval: listen all the time
-  p.passive = 1;
+  // While the server collects names (device setup), ask for scan responses:
+  // many devices only send their name there.
+  p.passive = active ? 0 : 1;
+  s_scan_active_mode = active;
   p.filter_duplicates = 0;
   p.limited = 0;
   p.filter_policy = BLE_HCI_SCAN_FILT_NO_WL;
@@ -198,6 +211,27 @@ esp_err_t start(QueueHandle_t queue) {
 bool synced() { return s_synced; }
 uint8_t own_addr_type() { return s_own_addr_type; }
 void update_beacon() { start_beacon(); }
+
+void update_scan() {
+  if (!s_synced || s_scan_paused) return;
+  settings::lock();
+  const bool active = settings::current().report_names;
+  settings::unlock();
+  if (active == s_scan_active_mode) return;
+  // DISC_COMPLETE does not fire for a cancelled scan, so restart it here.
+  ble_gap_disc_cancel();
+  start_scan();
+}
+
+void pause_scan(bool pause) {
+  s_scan_paused = pause;
+  if (!s_synced) return;
+  if (pause) {
+    ble_gap_disc_cancel();
+  } else {
+    start_scan();
+  }
+}
 
 void suspend_beacon(bool suspend) {
   s_beacon_suspended = suspend;

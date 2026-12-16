@@ -18,6 +18,10 @@ uint8_t own_addr_type();
 void update_beacon();
 // Enrollment takes over the advertising slot while active.
 void suspend_beacon(bool suspend);
+// Switches between passive and active scanning after a settings change.
+void update_scan();
+// Pairing as central needs the scanner stopped while it connects.
+void pause_scan(bool pause);
 
 uint32_t adverts_seen();
 uint32_t dropped();

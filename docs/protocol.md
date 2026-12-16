@@ -79,6 +79,17 @@ The own beacon of every node uses `beacon_uuid`, `beacon_major` and `beacon_mino
 
 The address resolution follows Bluetooth Core Specification Vol 3, Part H, 2.2.2: `ah(k, r) = e(k, r') mod 2^24`, with `r' = padding(13 zero bytes) || prand` and AES-128 as `e`. The address is printed MSB first; its three most significant bytes are `prand`, the three least significant bytes are `hash`. IRKs travel MSB first. NimBLE stores keys LSB first, so the firmware reverses them.
 
+## Enrollment and pairing
+
+A node learns the IRK of a device by bonding with it. The server starts one of two ways with a `COMMAND`:
+
+- `ENROLL_START` with `enroll_name` and `enroll_timeout_s`: the node advertises connectable under that name. The user pairs with it in the Bluetooth settings of the device, the way a keyboard pairs.
+- `PAIR` with `pair_address` (6 bytes, MSB first), `pair_address_type` (0 public, 1 random) and `enroll_timeout_s` (node firmware 0.3.1 and later): the node pauses scanning, connects to the address as central and starts pairing. The device shows a pairing request that the user confirms. A node with older firmware answers `UNSUPPORTED`; a node that enrolls already answers `BUSY`.
+
+Either way the node reports the result in `ENROLLED`: `irk` (16 bytes, MSB first), the identity `address` and `name` if the peer exposed one. A peer with a fixed identity address and no IRK leaves `irk` empty; the server then tracks it as `mac:<address>`. The node deletes the bond afterwards and resumes scanning. `ENROLL_STOP` ends either mode early.
+
+While the server runs a device search, the config sets `report_names` and `report_unresolved_rpa`. The node then scans actively (scan requests) and fills `name`, `connectable` (advertisement type `ADV_IND` or `ADV_DIRECT_IND`) and `company_id` (first two bytes of the first manufacturer data, 0 if none) in each `Measurement`. Without `report_names` the node scans passively and leaves these fields empty.
+
 ## Test vectors
 
 Firmware (Unity) and server (xUnit) both check these values.

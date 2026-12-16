@@ -258,6 +258,20 @@ void test_device_id_mac_and_tx_power_and_name() {
   TEST_ASSERT_EQUAL_STRING("mac:c40ac4123456", info.id);
 }
 
+void test_device_id_company() {
+  // Samsung manufacturer data (0x0075) first, then Apple: the first one wins.
+  const uint8_t adv[] = {2, 0x01, 0x06, 4, 0xFF, 0x75, 0x00, 0x42, 4, 0xFF, 0x4C, 0x00, 0x10};
+  AdvInput pub{{0x24, 0x0a, 0xc4, 0x12, 0x34, 0x56}, false, adv, sizeof(adv)};
+  DeviceInfo info;
+  TEST_ASSERT_TRUE(derive_device(pub, DeriveOptions(), &info));
+  TEST_ASSERT_EQUAL_UINT16(0x0075, info.company_id);
+
+  const uint8_t plain[] = {2, 0x01, 0x06};
+  AdvInput none{{0x24, 0x0a, 0xc4, 0x12, 0x34, 0x56}, false, plain, sizeof(plain)};
+  TEST_ASSERT_TRUE(derive_device(none, DeriveOptions(), &info));
+  TEST_ASSERT_EQUAL_UINT16(0, info.company_id);
+}
+
 void test_device_id_rpa() {
   const uint8_t adv[] = {2, 0x01, 0x1a};
   IrkEntry irks[2] = {};
@@ -530,6 +544,7 @@ int main(int, char**) {
   RUN_TEST(test_device_id_findmy_long_form);
   RUN_TEST(test_device_id_findmy_short_form);
   RUN_TEST(test_device_id_mac_and_tx_power_and_name);
+  RUN_TEST(test_device_id_company);
   RUN_TEST(test_device_id_rpa);
   RUN_TEST(test_device_id_malformed_adv);
   RUN_TEST(test_has_prefix);

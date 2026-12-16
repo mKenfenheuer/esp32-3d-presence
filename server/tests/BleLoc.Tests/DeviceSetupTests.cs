@@ -1,0 +1,145 @@
+// SPDX-License-Identifier: Apache-2.0
+using System.Net;
+using System.Text;
+using System.Text.Json;
+using BleLoc.Protocol.V1;
+using BleLoc.Server.Data;
+using BleLoc.Server.Engine;
+using BleLoc.Server.Infrastructure;
+using BleLoc.Server.Services;
+using Microsoft.EntityFrameworkCore;
+using Microsoft.Extensions.DependencyInjection;
+
+namespace BleLoc.Tests;
+
+/// <summary>"Add device": scan session, candidates by name, pairing at the nearest node.</summary>
+[Collection("server")]
+public class DeviceSetupTests(ServerFixture server) : IClassFixture<ServerFixture>
+{
+    private const string NodeId = "b10c00000001";
+
+    private static StringContent Body(string json) => new(json, Encoding.UTF8, "application/json");
+
+    /// <summary>Feeds advertisements of one device as node b10c00000001 received them.</summary>
+    private void Advertise(string deviceId, byte[] address, bool random, bool connectable, uint company, string? name)
+    {
+        var clock = server.App.Services.GetRequiredService<EngineClock>();
+        var queue = server.App.Services.GetRequiredService<MeasurementQueue>();
+        var now = clock.Now;
+        queue.Write([.. Enumerable.Range(0, 5).Select(i => new MeasurementEvent(NodeId, deviceId, -55 - i, null, now, now, address, 0, name, random, connectable, company))]);
+    }
+
+    private async Task<JsonElement> Candidate(string id)
+    {
+        JsonElement found = default;
+        await ServerFixture.WaitUntil(() =>
+        {
+            var list = JsonDocument.Parse(server.Http.GetStringAsync("/api/v1/setup/candidates").Result).RootElement.GetProperty("candidates");
+            found = list.EnumerateArray().FirstOrDefault(c => c.GetProperty("id").GetString() == id);
+            return found.ValueKind == JsonValueKind.Object;
+        }, TimeSpan.FromSeconds(10), $"candidate {id}");
+        return found;
+    }
+
+    private async Task<JsonElement> WaitDone(string setupId)
+    {
+        JsonElement status = default;
+        await ServerFixture.WaitUntil(() =>
+        {
+            status = JsonDocument.Parse(server.Http.GetStringAsync($"/api/v1/setup/{setupId}").Result).RootElement;
+            return status.GetProperty("state").GetString() != "waiting";
+        }, TimeSpan.FromSeconds(15), "setup to finish");
+        return status;
+    }
+
+    private async Task<TrackedDevice?> Stored(string id)
+    {
+        using var scope = server.App.Services.CreateScope();
+        return await scope.ServiceProvider.GetRequiredService<AppDbContext>().Devices.AsNoTracking().FirstOrDefaultAsync(d => d.Id == id);
+    }
+
+    [Fact]
+    public async Task Scan_session_makes_nodes_report_names()
+    {
+        var host = server.Simulation.Host!;
+        await ServerFixture.WaitUntil(() => host.Nodes[NodeId].Connected, TimeSpan.FromSeconds(15), "node config");
+
+        var start = await server.Http.PostAsync("/api/v1/setup/scan", null);
+        Assert.Equal(HttpStatusCode.OK, start.StatusCode);
+        await ServerFixture.WaitUntil(() => host.Nodes[NodeId].Config!.ReportNames && host.Nodes[NodeId].Config!.ReportUnresolvedRpa,
+            TimeSpan.FromSeconds(10), "nodes to report names");
+        Assert.True(JsonDocument.Parse(await server.Http.GetStringAsync("/api/v1/setup/candidates")).RootElement.GetProperty("active").GetBoolean());
+
+        Assert.Equal(HttpStatusCode.OK, (await server.Http.DeleteAsync("/api/v1/setup/scan")).StatusCode);
+        await ServerFixture.WaitUntil(() => !host.Nodes[NodeId].Config!.ReportNames, TimeSpan.FromSeconds(10), "nodes to stop reporting names");
+    }
+
+    [Fact]
+    public async Task Private_device_is_paired_by_the_nearest_node()
+    {
+        var node = server.Simulation.Host!.Nodes[NodeId];
+        await ServerFixture.WaitUntil(() => node.Connected, TimeSpan.FromSeconds(15), "node config");
+        var irk = Enumerable.Range(0x40, 16).Select(i => (byte)i).ToArray();
+        node.EnrollmentResult = (irk, "Max iPhone");
+
+        var address = new byte[] { 0x5a, 0x11, 0x22, 0x33, 0x44, 0x55 };
+        Advertise("rpa:5a1122334455", address, random: true, connectable: true, company: 0x004C, name: "Max iPhone");
+        var c = await Candidate("rpa:5a1122334455");
+        Assert.Equal("Max iPhone", c.GetProperty("label").GetString());
+        Assert.Equal("Apple", c.GetProperty("vendor").GetString());
+        Assert.Equal("private", c.GetProperty("kind").GetString());
+        Assert.Equal("pair", c.GetProperty("method").GetString());
+        Assert.Equal(NodeId, c.GetProperty("node_id").GetString());
+
+        var post = await server.Http.PostAsync("/api/v1/setup", Body("{\"candidate_id\":\"rpa:5a1122334455\",\"name\":\"Max iPhone\",\"person\":\"Max\"}"));
+        Assert.Equal(HttpStatusCode.OK, post.StatusCode);
+        var started = JsonDocument.Parse(await post.Content.ReadAsStringAsync()).RootElement;
+        Assert.Equal("waiting", started.GetProperty("state").GetString());
+        Assert.Equal("pair", started.GetProperty("method").GetString());
+
+        var pair = node.Commands.Last(cmd => cmd.Action == Command.Types.Action.Pair);
+        Assert.Equal(address, pair.PairAddress.ToByteArray());
+        Assert.Equal(1u, pair.PairAddressType);
+
+        var done = await WaitDone(started.GetProperty("id").GetString()!);
+        Assert.Equal("done", done.GetProperty("state").GetString());
+        var deviceId = done.GetProperty("device_id").GetString()!;
+        var device = await Stored(deviceId);
+        Assert.NotNull(device);
+        Assert.StartsWith("irk:", device!.Identifier);
+        Assert.Equal(irk, device.Irk);
+        Assert.Equal("Max iPhone", device!.Name);
+        Assert.Equal(DeviceKind.Person, device.Kind);
+        Assert.Equal("Max", device.Person);
+    }
+
+    [Fact]
+    public async Task Fixed_address_is_added_at_once()
+    {
+        Advertise("mac:c0ffee000001", [0xc0, 0xff, 0xee, 0x00, 0x00, 0x01], random: false, connectable: false, company: 0x0499, name: null);
+        var c = await Candidate("mac:c0ffee000001");
+        Assert.Equal("Ruuvi-Gerät", c.GetProperty("label").GetString());
+        Assert.Equal("add", c.GetProperty("method").GetString());
+
+        var post = await server.Http.PostAsync("/api/v1/setup", Body("{\"candidate_id\":\"mac:c0ffee000001\",\"name\":\"Kühlschrank-Sensor\"}"));
+        var status = JsonDocument.Parse(await post.Content.ReadAsStringAsync()).RootElement;
+        Assert.Equal("done", status.GetProperty("state").GetString());
+        var device = await Stored(status.GetProperty("device_id").GetString()!);
+        Assert.Equal("Kühlschrank-Sensor", device!.Name);
+        Assert.Equal("mac:c0ffee000001", device.Identifier);
+        Assert.Equal(DeviceKind.Item, device.Kind);
+
+        // The same device a second time is refused.
+        var again = await server.Http.PostAsync("/api/v1/setup", Body("{\"candidate_id\":\"mac:c0ffee000001\"}"));
+        Assert.Equal(HttpStatusCode.Conflict, again.StatusCode);
+    }
+
+    [Fact]
+    public async Task Unknown_candidate_and_setup_are_reported()
+    {
+        var post = await server.Http.PostAsync("/api/v1/setup", Body("{\"candidate_id\":\"rpa:000000000000\"}"));
+        Assert.Equal(HttpStatusCode.Conflict, post.StatusCode);
+        Assert.Contains("nicht mehr in Reichweite", await post.Content.ReadAsStringAsync());
+        Assert.Equal(HttpStatusCode.NotFound, (await server.Http.GetAsync("/api/v1/setup/nope")).StatusCode);
+    }
+}

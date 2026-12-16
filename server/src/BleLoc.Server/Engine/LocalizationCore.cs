@@ -37,6 +37,12 @@ public sealed class NearbyDevice(string id)
     public string? Name { get; set; }
     public int? TxPower { get; set; }
     public uint FindMyStatus { get; set; }
+    /// <summary>Last address (6 bytes, MSB first) if the node sent one (Find My, device setup).</summary>
+    public byte[]? Address { get; set; }
+    public bool AddressRandom { get; set; }
+    /// <summary>Seen with a connectable advertisement while the server asked for details (device setup).</summary>
+    public bool Connectable { get; set; }
+    public uint CompanyId { get; set; }
     public Dictionary<string, double> RssiByNode { get; } = [];
     public int Count { get; set; }
 
@@ -47,6 +53,13 @@ public sealed class NearbyDevice(string id)
         if (m.Name is { Length: > 0 }) Name = m.Name;
         if (m.TxPower is not null) TxPower = m.TxPower;
         if (m.FindMyStatus != 0) FindMyStatus = m.FindMyStatus;
+        if (m.Address is { Length: 6 })
+        {
+            Address = m.Address;
+            AddressRandom = m.AddressRandom;
+        }
+        if (m.Connectable) Connectable = true;
+        if (m.CompanyId != 0) CompanyId = m.CompanyId;
         RssiByNode[m.NodeId] = RssiByNode.TryGetValue(m.NodeId, out var old) ? 0.7 * old + 0.3 * m.Rssi : m.Rssi;
         Count++;
     }

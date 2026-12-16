@@ -6,6 +6,7 @@ import { initSurvey, initCheckPoints, initTaskButtons } from "./calibration";
 import { initHistory } from "./history";
 import { initDiagnostics } from "./diagnostics";
 import { pollTask, postJson, getJson, showError } from "./util";
+import { initDeviceSetup } from "./device-setup";
 
 const modules: Record<string, (root: HTMLElement) => Promise<void>> = {
   live: initLive,
@@ -16,6 +17,7 @@ const modules: Record<string, (root: HTMLElement) => Promise<void>> = {
   history: initHistory,
   diagnostics: initDiagnostics,
   enrollment: initEnrollment,
+  "device-setup": initDeviceSetup,
 };
 
 /** Waits for an IRK from a node after ENROLL_START and fills the form. */
@@ -50,12 +52,31 @@ async function initEnrollment(root: HTMLElement): Promise<void> {
   });
 }
 
+/** HA floor and area selects: the chosen name fills the name field while it is empty or still auto-filled. */
+function initHaSelects(): void {
+  document.querySelectorAll<HTMLSelectElement>("select[data-fill]").forEach((sel) => {
+    let filled = "";
+    sel.addEventListener("change", () => {
+      const scope = sel.closest("form, [data-module]") ?? document;
+      const option = sel.selectedOptions[0];
+      const target = scope.querySelector<HTMLInputElement>(`[name="${sel.dataset.fill}"]`);
+      if (target && (target.value.trim() === "" || target.value === filled)) {
+        filled = option?.value ? option.text : "";
+        target.value = filled;
+      }
+      const level = scope.querySelector<HTMLInputElement>('input[name="Level"]');
+      if (level && option?.dataset.level) level.value = option.dataset.level;
+    });
+  });
+}
+
 document.addEventListener("DOMContentLoaded", () => {
   document.querySelectorAll<HTMLElement>("[data-module]").forEach((el) => {
     const init = modules[el.dataset.module!];
     if (init) init(el).catch((e) => { console.error(e); el.dataset.error = String(e); });
   });
   initTaskButtons();
+  initHaSelects();
   // Confirmation for destructive forms.
   document.querySelectorAll<HTMLFormElement>("form[data-confirm]").forEach((f) =>
     f.addEventListener("submit", (e) => { if (!confirm(f.dataset.confirm!)) e.preventDefault(); }));

@@ -32,6 +32,8 @@ message Measurement {
   bytes findmy_key_fragment = 8;// Find My key bytes 6..27 (22 bytes)
   bool has_tx_power = 9;        // true if tx_power carries a value
   string name = 10;             // local name, only while the server has requested names
+  bool connectable = 11;        // connectable advertisement, only while the server has requested names
+  uint32 company_id = 12;       // Bluetooth company id of the manufacturer data, same condition
 }
 
 message Measurements {
@@ -67,7 +69,7 @@ message Hello {
 
 // Frame type 0x06.
 message Enrolled {
-  bytes irk = 1;             // 16 bytes, MSB first (Bluetooth Core spec order)
+  bytes irk = 1;             // 16 bytes, MSB first (Bluetooth Core spec order); empty if the peer has a fixed address and no IRK
   bytes address = 2;         // identity address of the bonded peer, 6 bytes MSB first
   string name = 3;           // device name if the peer exposed one
 }
@@ -109,6 +111,7 @@ message Command {
     ENROLL_STOP = 4;
     REQUEST_HELLO = 5;   // accepted with any session value
     IDENTIFY = 6;        // blink LED for identify_s seconds
+    PAIR = 7;            // connect to pair_address as central, bond and report its IRK (Enrolled)
   }
   uint32 session = 1;
   Action action = 2;
@@ -118,6 +121,8 @@ message Command {
   string enroll_name = 6;// ENROLL_START: name the node advertises
   uint32 enroll_timeout_s = 7;
   uint32 identify_s = 8;
+  bytes pair_address = 9;       // PAIR: 6 bytes, MSB first
+  uint32 pair_address_type = 10;// PAIR: 0 public, 1 random
 }
 
 // ---------------------------------------------------------------- both directions

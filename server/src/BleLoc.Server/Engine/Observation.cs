@@ -14,4 +14,7 @@ public sealed record MeasurementEvent(
     double ArrivalTime,
     byte[]? Address = null,
     uint FindMyStatus = 0,
-    string? Name = null);
+    string? Name = null,
+    bool AddressRandom = false,
+    bool Connectable = false,
+    uint CompanyId = 0);

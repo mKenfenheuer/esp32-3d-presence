@@ -31,6 +31,14 @@ The WebSocket endpoint accepts the same header. Clients that cannot set headers 
 | GET | `/api/v1/plans/{floorId}` | plan image of the floor |
 | GET | `/api/v1/discovered` | `DiscoveredNode[]` |
 | POST | `/api/v1/discovered/adopt` | `{"ok": true, "id": "<node id>"}` |
+| POST | `/api/v1/setup/scan` | `{"ok": true, "until": "<iso>"}` |
+| DELETE | `/api/v1/setup/scan` | `{"ok": true}` |
+| GET | `/api/v1/setup/candidates` | `{"active": true, "candidates": SetupCandidate[]}` |
+| POST | `/api/v1/setup` | `SetupStatus` |
+| GET | `/api/v1/setup/{id}` | `SetupStatus` |
+| DELETE | `/api/v1/setup/{id}` | `{"ok": true}` |
+| PUT | `/api/v1/ha/registry` | `{"ok": true, "floors": 3, "areas": 12}` |
+| GET | `/api/v1/ha/registry` | floors and areas last sent by Home Assistant |
 
 ### Adopt a node
 
@@ -73,6 +81,22 @@ An invalid id or name gets HTTP 400 with `{"error": "..."}`. API keys have no sc
 ### Nodes waiting for adoption
 
 Nodes without a key announce `_bleloc-node._tcp` over mDNS. `GET /api/v1/discovered` lists the ones the server has seen in the last 3 minutes: `{"id", "address", "port", "board", "firmware", "name", "last_seen"}`. `POST /api/v1/discovered/adopt` with `{"host": "10.0.0.7", "port": 80, "name": "Flur", "admin": "…"}` adopts a node over its HTTP API: the server creates the key and sends it to the node together with its own address. `host` can also be a host name such as `bleloc-57926c.local`; `admin` is needed only if the node has an admin password. Failures answer HTTP 409 with `{"error": "..."}`.
+
+### Add a device by name
+
+`POST /api/v1/setup/scan` starts a device search for 3 minutes: the nodes scan actively and report names, manufacturers and whether a device accepts connections. Every `GET /api/v1/setup/candidates` during the search extends it; `DELETE /api/v1/setup/scan` ends it.
+
+A `SetupCandidate` is a device the nodes received in the last 45 s that BLE-Loc does not track yet: `{"id", "label", "name", "vendor", "kind", "method", "can_phone_pair", "rssi", "node_id", "node_name", "last_seen"}`. `kind` is `private` (changing address), `fixed`, `ibeacon` or `findmy`. `method` says how the device is added:
+
+- `add`: fixed address, iBeacon or Find My. `POST /api/v1/setup` creates the device at once and answers `state: "done"`.
+- `pair`: changing address, connectable. The nearest node connects, pairs and fetches the IRK. The device shows a pairing request.
+- `phone`: changing address, not connectable. The nearest node advertises as "BLE-Loc"; the user pairs with it in the Bluetooth settings of the device.
+
+`POST /api/v1/setup` takes `{"candidate_id", "name", "kind": "person" | "item", "person", "icon", "method", "node_id"}`; only `candidate_id` is required. `method` can force `phone` for a `pair` candidate. The answer is a `SetupStatus`: `{"id", "state": "waiting" | "done" | "failed", "method", "node_id", "node_name", "device_id", "device_name", "error"}`. Poll `GET /api/v1/setup/{id}` about once a second until `state` changes; a pairing times out after 90 s. `DELETE /api/v1/setup/{id}` stops waiting. Errors before the start, for example a device that is out of range or a node with old firmware, answer HTTP 409 with `{"error": "..."}`.
+
+### Floors and areas of Home Assistant
+
+The integration sends `PUT /api/v1/ha/registry` with `{"floors": [{"floor_id", "name", "level", "icon"}], "areas": [{"area_id", "name", "floor_id", "icon"}]}` at setup, after each reconnect and two seconds after a floor or area changes in Home Assistant. The server keeps the lists in `ha-registry.json` in its data folder and offers them as selects for the HA floor of a floor and the HA area of a room. Without a registry the web UI shows text fields.
 
 ## WebSocket
 

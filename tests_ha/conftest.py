@@ -134,6 +134,8 @@ class FakeBleLocServer:
         self.update_requests: list[str] = []
         self.discovered_adopt_requests: list[dict[str, Any]] = []
         self.discovered_adopt_error: str | None = None
+        self.setup_log: list[tuple[str, Any]] = []
+        self.registry_pushes: list[dict[str, Any]] = []
         app = web.Application()
         app.router.add_get("/api/v1/info", self._info)
         app.router.add_get("/api/v1/state", self._state)
@@ -146,6 +148,11 @@ class FakeBleLocServer:
         app.router.add_get("/api/v1/plans/{floor}", self._plan)
         app.router.add_get("/api/v1/discovered", self._discovered)
         app.router.add_post("/api/v1/discovered/adopt", self._discovered_adopt)
+        app.router.add_put("/api/v1/ha/registry", self._ha_registry)
+        app.router.add_route("*", "/api/v1/setup/scan", self._setup_scan)
+        app.router.add_get("/api/v1/setup/candidates", self._setup_candidates)
+        app.router.add_post("/api/v1/setup", self._setup_start)
+        app.router.add_route("*", "/api/v1/setup/{id}", self._setup_one)
         self.server = TestServer(app, host="127.0.0.1")
 
     @property
@@ -235,6 +242,43 @@ class FakeBleLocServer:
         if self.discovered_adopt_error:
             return web.json_response({"error": self.discovered_adopt_error}, status=409)
         return web.json_response({"ok": True, "id": "a0b1c2d3e4f5"})
+
+    async def _ha_registry(self, request: web.Request) -> web.Response:
+        if not self._authorized(request):
+            return web.Response(status=401)
+        self.registry_pushes.append(await request.json())
+        return web.json_response({"ok": True})
+
+    async def _setup_scan(self, request: web.Request) -> web.Response:
+        if not self._authorized(request):
+            return web.Response(status=401)
+        self.setup_log.append(("scan", request.method))
+        return web.json_response({"ok": True})
+
+    async def _setup_candidates(self, request: web.Request) -> web.Response:
+        if not self._authorized(request):
+            return web.Response(status=401)
+        candidate = {"id": "rpa:5a1122334455", "label": "iPhone", "name": "iPhone", "vendor": "Apple",
+                     "kind": "private", "method": "pair", "can_phone_pair": True, "rssi": -58.0,
+                     "node_id": "aabbccddeeff", "node_name": "Küche"}
+        return web.json_response({"active": True, "candidates": [candidate]})
+
+    async def _setup_start(self, request: web.Request) -> web.Response:
+        if not self._authorized(request):
+            return web.Response(status=401)
+        body = await request.json()
+        self.setup_log.append(("start", body))
+        if body["candidate_id"] != "rpa:5a1122334455":
+            return web.json_response({"error": "Das Gerät ist nicht mehr in Reichweite."}, status=409)
+        return web.json_response({"id": "s1", "state": "waiting", "method": "pair", "node_name": "Küche"})
+
+    async def _setup_one(self, request: web.Request) -> web.Response:
+        if not self._authorized(request):
+            return web.Response(status=401)
+        self.setup_log.append((request.method, request.match_info["id"]))
+        if request.method == "DELETE":
+            return web.json_response({"ok": True})
+        return web.json_response({"id": "s1", "state": "done", "device_id": "iphone", "device_name": "iPhone"})
 
     async def _ws(self, request: web.Request) -> web.StreamResponse:
         if not self._authorized(request):

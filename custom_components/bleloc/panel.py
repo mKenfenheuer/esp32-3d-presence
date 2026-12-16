@@ -49,6 +49,11 @@ async def async_setup_panel_backend(hass: HomeAssistant) -> None:
         ws_node_update,
         ws_node_adopt,
         ws_discovered,
+        ws_setup_scan,
+        ws_setup_candidates,
+        ws_setup_start,
+        ws_setup_status,
+        ws_setup_cancel,
     ):
         websocket_api.async_register_command(hass, command)
 
@@ -283,6 +288,89 @@ async def ws_discovered(hass: HomeAssistant, connection, msg: dict) -> None:
     """Nodes on the network that wait for their adoption."""
     hub = _hub(hass, msg.get("entry_id"))
     await _run(connection, msg, hub.client.async_request("GET", "/discovered"))
+
+
+@websocket_api.websocket_command(
+    {
+        vol.Required("type"): "bleloc/setup/scan",
+        vol.Optional("entry_id"): str,
+        vol.Required("active"): bool,
+    }
+)
+@websocket_api.require_admin
+@websocket_api.async_response
+async def ws_setup_scan(hass: HomeAssistant, connection, msg: dict) -> None:
+    """Start or end the scan session: nodes report names and details for 3 min."""
+    hub = _hub(hass, msg.get("entry_id"))
+    method = "POST" if msg["active"] else "DELETE"
+    await _run(connection, msg, hub.client.async_request(method, "/setup/scan"))
+
+
+@websocket_api.websocket_command(
+    {vol.Required("type"): "bleloc/setup/candidates", vol.Optional("entry_id"): str}
+)
+@websocket_api.require_admin
+@websocket_api.async_response
+async def ws_setup_candidates(hass: HomeAssistant, connection, msg: dict) -> None:
+    """Untracked devices in range; polling keeps the scan session open."""
+    hub = _hub(hass, msg.get("entry_id"))
+    await _run(connection, msg, hub.client.async_request("GET", "/setup/candidates"))
+
+
+@websocket_api.websocket_command(
+    {
+        vol.Required("type"): "bleloc/setup/start",
+        vol.Optional("entry_id"): str,
+        vol.Required("candidate_id"): str,
+        vol.Optional("name"): str,
+        vol.Optional("kind"): vol.In(["person", "item"]),
+        vol.Optional("person"): str,
+        vol.Optional("method"): vol.In(["add", "pair", "phone"]),
+    }
+)
+@websocket_api.require_admin
+@websocket_api.async_response
+async def ws_setup_start(hass: HomeAssistant, connection, msg: dict) -> None:
+    """Add the device, or let the nearest node pair with it to fetch its key."""
+    hub = _hub(hass, msg.get("entry_id"))
+    body = {
+        k: msg[k] for k in ("candidate_id", "name", "kind", "person", "method") if msg.get(k)
+    }
+    await _run(connection, msg, hub.client.async_request("POST", "/setup", body))
+
+
+@websocket_api.websocket_command(
+    {
+        vol.Required("type"): "bleloc/setup/status",
+        vol.Optional("entry_id"): str,
+        vol.Required("setup_id"): str,
+    }
+)
+@websocket_api.require_admin
+@websocket_api.async_response
+async def ws_setup_status(hass: HomeAssistant, connection, msg: dict) -> None:
+    """State of a running setup: waiting, done or failed."""
+    hub = _hub(hass, msg.get("entry_id"))
+    await _run(
+        connection, msg, hub.client.async_request("GET", f"/setup/{msg['setup_id']}")
+    )
+
+
+@websocket_api.websocket_command(
+    {
+        vol.Required("type"): "bleloc/setup/cancel",
+        vol.Optional("entry_id"): str,
+        vol.Required("setup_id"): str,
+    }
+)
+@websocket_api.require_admin
+@websocket_api.async_response
+async def ws_setup_cancel(hass: HomeAssistant, connection, msg: dict) -> None:
+    """Stop waiting for the pairing."""
+    hub = _hub(hass, msg.get("entry_id"))
+    await _run(
+        connection, msg, hub.client.async_request("DELETE", f"/setup/{msg['setup_id']}")
+    )
 
 
 class BleLocPlanView(HomeAssistantView):

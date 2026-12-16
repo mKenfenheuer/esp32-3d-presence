@@ -1,5 +1,14 @@
 # Changelog
 
+## 0.3.1
+
+- Add devices by name: *Gerät hinzufügen* in the Home Assistant page (tab *Geräte*) and on the *Geräte* page of the web UI. The nodes scan actively for 3 minutes and report names and manufacturers; pick the device from the list.
+- Phones and watches with a changing address: the nearest node connects to the device, pairs with it and fetches its key (IRK). Confirm the pairing request on the device; nobody types a 32-character key anymore. Devices that accept no connections pair with the node in their Bluetooth settings instead.
+- Tags with a fixed address, iBeacons and Find My tags are added with one click.
+- New API endpoints: `POST`/`DELETE /api/v1/setup/scan`, `GET /api/v1/setup/candidates`, `POST /api/v1/setup`, `GET`/`DELETE /api/v1/setup/{id}`.
+- Floors and rooms are linked to Home Assistant by list: the integration sends its floors and areas to the server, and the web UI offers them as selects when creating or editing a floor or room. Choosing an HA floor or area fills in its name and level; areas of the matching floor come first. New endpoint `PUT /api/v1/ha/registry`.
+- Node firmware 0.3.1: pairing as central (`PAIR` command), active scanning during the search, `connectable` and `company_id` in measurements. Update the nodes on the *Knoten* page.
+
 ## 0.3.0
 
 - BLE-Loc page in the Home Assistant sidebar, built like Home Assistant's own pages and usable in the Companion app: live map per floor with devices, accuracy circles and nodes, node and device lists, details with identify, firmware update and position, alerts for offline, new and unplaced nodes and available updates.

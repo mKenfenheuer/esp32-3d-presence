@@ -92,6 +92,43 @@ async def test_adopt(hass: HomeAssistant, fake_server: FakeBleLocServer, config_
     assert "Admin-Passwort" in msg["error"]["message"]
 
 
+async def test_device_setup(hass: HomeAssistant, fake_server: FakeBleLocServer, config_entry, hass_ws_client) -> None:
+    """The add-device wizard: scan, candidates, start, status, cancel."""
+    await setup(hass, fake_server, config_entry)
+    client = await hass_ws_client(hass)
+
+    async def call(**msg):
+        await client.send_json_auto_id(msg)
+        return await client.receive_json()
+
+    assert (await call(type="bleloc/setup/scan", active=True))["success"]
+    result = (await call(type="bleloc/setup/candidates"))["result"]
+    assert result["active"] is True
+    assert result["candidates"][0]["method"] == "pair"
+
+    msg = await call(type="bleloc/setup/start", candidate_id="rpa:5a1122334455", name="iPhone", kind="person", person="Max")
+    assert msg["result"]["state"] == "waiting"
+    assert (await call(type="bleloc/setup/status", setup_id="s1"))["result"]["state"] == "done"
+    assert (await call(type="bleloc/setup/cancel", setup_id="s1"))["success"]
+    assert (await call(type="bleloc/setup/scan", active=False))["success"]
+
+    msg = await call(type="bleloc/setup/start", candidate_id="rpa:000000000000")
+    assert msg["error"]["code"] == "bleloc_error"
+    assert "Reichweite" in msg["error"]["message"]
+
+    msg = await call(type="bleloc/setup/start", candidate_id="x", kind="robot")
+    assert not msg["success"]
+
+    assert fake_server.setup_log == [
+        ("scan", "POST"),
+        ("start", {"candidate_id": "rpa:5a1122334455", "name": "iPhone", "kind": "person", "person": "Max"}),
+        ("GET", "s1"),
+        ("DELETE", "s1"),
+        ("scan", "DELETE"),
+        ("start", {"candidate_id": "rpa:000000000000"}),
+    ]
+
+
 async def test_non_admin_cannot_change(
     hass: HomeAssistant, fake_server, config_entry, hass_ws_client, hass_read_only_access_token
 ) -> None:
@@ -108,6 +145,11 @@ async def test_non_admin_cannot_change(
     msg = await client.receive_json()
     assert msg["error"]["code"] == "unauthorized"
     assert fake_server.position_requests == []
+
+    await client.send_json_auto_id({"type": "bleloc/setup/scan", "active": True})
+    msg = await client.receive_json()
+    assert msg["error"]["code"] == "unauthorized"
+    assert fake_server.setup_log == []
 
 
 async def test_subscribe(hass: HomeAssistant, fake_server: FakeBleLocServer, config_entry, hass_ws_client) -> None:

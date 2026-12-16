@@ -1,4 +1,6 @@
 // SPDX-License-Identifier: Apache-2.0
+using BleLoc.Server.Engine;
+using BleLoc.Server.Infrastructure;
 using BleLoc.Server.Services;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Playwright;
@@ -9,11 +11,50 @@ namespace BleLoc.UiTests;
 [Collection("server")]
 public sealed class DeviceTests(ServerFixture server)
 {
+    private static Task OpenOtherWays(IPage page) => page.Locator("[data-testid=setup-other] > summary").ClickAsync();
+
+    [Fact]
+    public async Task AddDeviceFromTheSearch()
+    {
+        // A tag with a fixed address next to the first node, sending while the test runs.
+        const string id = "mac:c0ffee00beef";
+        var clock = server.Services.GetRequiredService<EngineClock>();
+        var queue = server.Services.GetRequiredService<MeasurementQueue>();
+        var nodeId = server.Simulator.Nodes.Keys.First();
+        using var stop = new CancellationTokenSource();
+        var sender = Task.Run(async () =>
+        {
+            while (!stop.IsCancellationRequested)
+            {
+                var now = clock.Now;
+                queue.Write([new MeasurementEvent(nodeId, id, -60, null, now, now, [0xc0, 0xff, 0xee, 0x00, 0xbe, 0xef], 0, "Testtag", false, false, 0x0499)]);
+                await Task.Delay(300);
+            }
+        });
+
+        var page = await server.NewPageAsync(mobile: true);
+        await page.GotoAsync("/Devices");
+        await page.GetByTestId("setup-scan").ClickAsync();
+        var candidate = page.GetByTestId("setup-candidate").Filter(new() { HasText = "Testtag" });
+        await Expect(candidate).ToContainTextAsync("feste Adresse", new() { Timeout = 20_000 });
+        await candidate.ClickAsync();
+        await Expect(page.Locator("[data-name]")).ToHaveValueAsync("Testtag");
+        await page.Locator("[data-name]").FillAsync("Werkzeugkiste");
+        await page.GetByTestId("setup-go").ClickAsync();
+        await Expect(page.GetByTestId("device-row-werkzeugkiste")).ToBeAttachedAsync(new() { Timeout = 10_000 });
+        Assert.Equal(0, await page.EvaluateAsync<int>("document.documentElement.scrollWidth - window.innerWidth"));
+        await page.Context.CloseAsync();
+        stop.Cancel();
+        await sender;
+    }
+
     [Fact]
     public async Task EnrolDeviceByIrk()
     {
         var page = await server.NewPageAsync();
         await page.GotoAsync("/Devices");
+        await OpenOtherWays(page);
+        await page.GetByTestId("add-irk").ClickAsync();
         var form = page.GetByTestId("form-irk");
         await form.Locator("[name=Name]").FillAsync("Tablet Anna");
         await form.Locator("[name=Person]").FillAsync("Anna");
@@ -37,6 +78,7 @@ public sealed class DeviceTests(ServerFixture server)
             await Task.Delay(1000);
             await page.ReloadAsync();
         }
+        await OpenOtherWays(page);
         await page.GetByTestId("add-address").ClickAsync();
         var form = page.GetByTestId("form-address");
         await form.Locator("[name=Name]").FillAsync("Gast Telefon");
@@ -64,6 +106,7 @@ public sealed class DeviceTests(ServerFixture server)
                 await Task.Delay(500);
             }
             await page.ReloadAsync();
+            await OpenOtherWays(page);
             await page.GetByTestId("add-findmy").ClickAsync();
             var form = page.GetByTestId("form-findmy");
             await form.Locator("[name=Name]").FillAsync("Rucksack");

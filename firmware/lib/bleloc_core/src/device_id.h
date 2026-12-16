@@ -44,6 +44,7 @@ struct DeviceInfo {
   uint8_t findmy_fragment[kFindMyFragmentSize] = {0};
   uint8_t findmy_fragment_len = 0;
   char name[kNameSize] = {0};
+  uint16_t company_id = 0;  // company of the first manufacturer data, 0 = none
 };
 
 // Parsed contents of the advertisement that matter for identity.
@@ -60,6 +61,7 @@ struct AdvFields {
   uint8_t findmy_fragment[kFindMyFragmentSize] = {0};
   uint8_t findmy_fragment_len = 0;
   char name[kNameSize] = {0};
+  uint16_t company_id = 0;
 };
 
 // Walks the AD structures. Malformed trailing data is ignored.

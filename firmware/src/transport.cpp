@@ -41,6 +41,7 @@ constexpr uint32_t kMinBackoffMs = 2000;
 constexpr uint32_t kMaxBackoffMs = 60000;
 
 struct EnrolledEvent {
+  bool has_irk;
   uint8_t irk[16];
   uint8_t address[6];
 };
@@ -325,6 +326,8 @@ void Link::add_measurement(const RawMeasurement& r) {
     std::memcpy(m.findmy_key_fragment.bytes, r.fragment, r.fragment_len);
   }
   copy_str(m.name, sizeof(m.name), r.name);
+  m.connectable = r.connectable;
+  m.company_id = r.company_id;
   if (!batch_.fits(m)) flush();
   if (!batch_.add(m, r.rx_ms)) ++batch_dropped_;
 }
@@ -384,6 +387,7 @@ void Link::handle_config(const bleloc::FrameHeader& h, const uint8_t* payload, s
   last_server_rx_ = now_ms();
   settings::apply(config_msg_, payload, len, true);
   ble::update_beacon();
+  ble::update_scan();
   send_ack(h.seq, bleloc_v1_Ack_Result_OK, nullptr);
   if (hello_.used) session_confirmed();
   update_led();
@@ -439,6 +443,20 @@ void Link::handle_command(const bleloc::FrameHeader& h, const uint8_t* payload, 
     case bleloc_v1_Command_Action_ENROLL_START: {
       const esp_err_t err = enroll::start(cmd.enroll_name, cmd.enroll_timeout_s, notify_enrolled);
       send_ack(h.seq, err == ESP_OK ? bleloc_v1_Ack_Result_OK : bleloc_v1_Ack_Result_ERROR, nullptr);
+      return;
+    }
+    case bleloc_v1_Command_Action_PAIR: {
+      if (cmd.pair_address.size != 6) {
+        send_ack(h.seq, bleloc_v1_Ack_Result_INVALID, "address missing");
+        return;
+      }
+      const esp_err_t err = enroll::pair(cmd.pair_address.bytes, static_cast<uint8_t>(cmd.pair_address_type),
+                                         cmd.enroll_timeout_s, notify_enrolled);
+      send_ack(h.seq,
+               err == ESP_OK                  ? bleloc_v1_Ack_Result_OK
+               : err == ESP_ERR_INVALID_STATE ? bleloc_v1_Ack_Result_BUSY
+                                              : bleloc_v1_Ack_Result_ERROR,
+               err == ESP_OK ? "connecting" : nullptr);
       return;
     }
     case bleloc_v1_Command_Action_ENROLL_STOP:
@@ -537,8 +555,8 @@ void Link::run() {
     EnrolledEvent ev;
     if (xQueueReceive(events_, &ev, 0) == pdTRUE && state_ == State::Connected) {
       bleloc_v1_Enrolled msg = bleloc_v1_Enrolled_init_zero;
-      msg.irk.size = 16;
-      std::memcpy(msg.irk.bytes, ev.irk, 16);
+      msg.irk.size = ev.has_irk ? 16 : 0;  // empty: the peer bonded with its fixed address only
+      if (ev.has_irk) std::memcpy(msg.irk.bytes, ev.irk, 16);
       msg.address.size = 6;
       std::memcpy(msg.address.bytes, ev.address, 6);
       uint8_t buf[bleloc_v1_Enrolled_size];
@@ -593,8 +611,9 @@ Status status() {
 
 void notify_enrolled(const uint8_t irk[16], const uint8_t address[6]) {
   if (!s_link) return;
-  EnrolledEvent ev;
-  std::memcpy(ev.irk, irk, 16);
+  EnrolledEvent ev = {};
+  ev.has_irk = irk != nullptr;
+  if (irk) std::memcpy(ev.irk, irk, 16);
   std::memcpy(ev.address, address, 6);
   xQueueSend(s_link->events(), &ev, 0);
 }

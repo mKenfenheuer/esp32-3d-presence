@@ -150,6 +150,10 @@ section { border-bottom: 1px solid var(--divider-color); }
 .item .text .secondary { font-size: 12px; color: var(--secondary-text-color); }
 .item .count { color: var(--secondary-text-color); font-size: 12px; white-space: nowrap; }
 .item .count.update { color: var(--bl-fair-color); }
+.signal { display: flex; align-items: flex-end; gap: 2px; height: 14px; flex: none; }
+.signal i { width: 3px; border-radius: 1px; background: var(--divider-color, rgba(127,127,127,.3)); }
+.signal i.on { background: var(--primary-color); }
+.setup-list { margin: 4px -8px 0; }
 .dot { width: 8px; height: 8px; border-radius: 50%; flex: none; }
 .empty-list { color: var(--secondary-text-color); font-size: 13px; padding: 4px 4px 8px; }
 .clear { margin-top: 12px; border: none; background: none; color: var(--primary-color); font: inherit; font-size: 14px; cursor: pointer; padding: 8px 4px; display: flex; align-items: center; gap: 8px; text-decoration: none; }

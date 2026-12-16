@@ -29,5 +29,6 @@ bleloc.v1.Config.ignore_prefixes         max_count:8 max_size:16
 bleloc.v1.Command.url                    max_size:200
 bleloc.v1.Command.sha256                 max_size:32
 bleloc.v1.Command.enroll_name            max_size:32
+bleloc.v1.Command.pair_address           max_size:6
 
 bleloc.v1.Ack.message                    max_size:64

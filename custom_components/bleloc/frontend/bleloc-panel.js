@@ -41,6 +41,40 @@ const STRINGS = {
     sec_unplaced: "Not on the map",
     none: "Nothing here",
     add_ip: "Add by IP address",
+    add_device: "Add device",
+    setup_title: "Add device",
+    setup_searching: "Searching · {count} device(s) in range",
+    setup_stopped: "Search ended.",
+    setup_intro: "The nodes now listen for Bluetooth devices nearby. Pick yours from the list. If it does not show up, bring it close to a node and unlock it.",
+    setup_filter: "Search name or manufacturer",
+    setup_none: "No device received yet …",
+    setup_no_match: "No matches.",
+    setup_again: "Search again",
+    setup_back: "Choose another",
+    setup_near: "near {node}",
+    k_private: "Changing address",
+    k_fixed: "Fixed address",
+    k_ibeacon: "iBeacon",
+    k_findmy: "Find My",
+    f_kind: "Type",
+    f_person: "Person",
+    f_vendor: "Manufacturer",
+    f_signal: "Signal",
+    f_nearest: "Nearest node",
+    kind_person: "Person (phone, watch)",
+    kind_item: "Item (tag, keys)",
+    person_placeholder: "e.g. Max",
+    setup_add: "Add",
+    setup_pair: "Pair",
+    setup_phone: "Pair in Bluetooth settings",
+    cancel: "Cancel",
+    hint_add: "The device sends a fixed identifier. BLE-Loc tracks it right away.",
+    hint_pair: "The device changes its address. {node} connects to it and fetches its key (IRK). Confirm the pairing request on the device afterwards.",
+    hint_phone: "The device changes its address and accepts no connections. After the start, the node shows up as “BLE-Loc” in the Bluetooth settings of the device.",
+    wait_pair: "{node} connects to the device. Confirm the pairing request on the device now …",
+    wait_phone: "On the device, open Settings → Bluetooth and tap “BLE-Loc”. {node} waits 90 seconds …",
+    t_setup_done: "{name} is added.",
+    setup_failed: "Pairing failed.",
     update_all: "Update all ({count})",
     web_ui: "BLE-Loc web UI",
     zoom_selected: "Center selection",
@@ -142,6 +176,40 @@ const STRINGS = {
     sec_unplaced: "Nicht auf der Karte",
     none: "Keine Einträge",
     add_ip: "Per IP-Adresse hinzufügen",
+    add_device: "Gerät hinzufügen",
+    setup_title: "Gerät hinzufügen",
+    setup_searching: "Suche läuft · {count} Gerät(e) in Reichweite",
+    setup_stopped: "Suche beendet.",
+    setup_intro: "Die Knoten horchen jetzt nach Bluetooth-Geräten in der Nähe. Wähle dein Gerät aus der Liste. Fehlt es, bring es nah an einen Knoten und entsperre es.",
+    setup_filter: "Name oder Hersteller suchen",
+    setup_none: "Noch kein Gerät empfangen …",
+    setup_no_match: "Keine Treffer.",
+    setup_again: "Erneut suchen",
+    setup_back: "Andere Auswahl",
+    setup_near: "bei {node}",
+    k_private: "Wechselnde Adresse",
+    k_fixed: "Feste Adresse",
+    k_ibeacon: "iBeacon",
+    k_findmy: "Find My",
+    f_kind: "Art",
+    f_person: "Person",
+    f_vendor: "Hersteller",
+    f_signal: "Signal",
+    f_nearest: "Nächster Knoten",
+    kind_person: "Person (Handy, Uhr)",
+    kind_item: "Gegenstand (Tag, Schlüssel)",
+    person_placeholder: "z. B. Max",
+    setup_add: "Hinzufügen",
+    setup_pair: "Koppeln",
+    setup_phone: "In den Bluetooth-Einstellungen koppeln",
+    cancel: "Abbrechen",
+    hint_add: "Das Gerät sendet eine feste Kennung. BLE-Loc verfolgt es sofort.",
+    hint_pair: "Das Gerät wechselt seine Adresse. {node} verbindet sich damit und holt den Schlüssel (IRK). Bestätige danach die Kopplungsanfrage auf dem Gerät.",
+    hint_phone: "Das Gerät wechselt seine Adresse und nimmt keine Verbindungen an. Nach dem Start erscheint der Knoten als „BLE-Loc“ in den Bluetooth-Einstellungen des Geräts.",
+    wait_pair: "{node} verbindet sich mit dem Gerät. Bestätige jetzt die Kopplungsanfrage auf dem Gerät …",
+    wait_phone: "Öffne auf dem Gerät Einstellungen → Bluetooth und tippe auf „BLE-Loc“. {node} wartet 90 Sekunden …",
+    t_setup_done: "{name} ist hinzugefügt.",
+    setup_failed: "Das Koppeln ist fehlgeschlagen.",
     update_all: "Alle aktualisieren ({count})",
     web_ui: "BLE-Loc-Weboberfläche",
     zoom_selected: "Auswahl zentrieren",
@@ -226,7 +294,10 @@ const DEVICE_ICONS = {
   "mdi:tag": I.mdiTagOutline,
   "mdi:tag-outline": I.mdiTagOutline,
   "mdi:account": I.mdiAccount,
+  "mdi:tag-search": I.mdiTagSearch,
 };
+
+const SETUP_ICONS = { private: I.mdiCellphone, findmy: I.mdiTagSearch, ibeacon: I.mdiBluetooth, fixed: I.mdiBluetooth };
 
 const ESC = { "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" };
 const esc = (value) => String(value ?? "").replace(/[&<>"']/g, (c) => ESC[c]);
@@ -258,7 +329,8 @@ class BleLocPanel extends HTMLElement {
     this._data = null;
     this._error = null;
     this._loading = false;
-    this._selected = null; // { kind: "node" | "device" | "discovered" | "manual", id }
+    this._selected = null; // { kind: "node" | "device" | "discovered" | "manual" | "setup", id }
+    this._setup = null; // add-device wizard: { step: "list" | "form" | "waiting", active, candidates, filter, pick, id }
     this._detailTab = "overview";
     this._form = {};
     this._busy = false;
@@ -330,6 +402,7 @@ class BleLocPanel extends HTMLElement {
   disconnectedCallback() {
     window.removeEventListener("keydown", this._onKeyDown);
     clearInterval(this._timer);
+    this._endSetup();
     this._unsubscribe();
   }
 
@@ -634,7 +707,7 @@ class BleLocPanel extends HTMLElement {
   _selectedExists() {
     const s = this._selected;
     if (!s) return false;
-    if (s.kind === "manual") return true;
+    if (s.kind === "manual" || s.kind === "setup") return true;
     if (s.kind === "node") return this._nodes().some((n) => n.id === s.id);
     if (s.kind === "device") return this._devices().some((d) => d.id === s.id);
     if (s.kind === "discovered") return this._discovered().some((d) => d.id === s.id);
@@ -797,6 +870,7 @@ class BleLocPanel extends HTMLElement {
       ${this._section("dev-here", t("sec_here"), here.map(item))}
       ${other.length ? this._section("dev-other", t("sec_other"), other.map(item)) : ""}
       ${away.length ? this._section("away", t("sec_away"), away.map(item)) : ""}
+      ${this._isAdmin ? `<button class="clear" data-a="setup">${icon(I.mdiPlus)}${esc(t("add_device"))}</button>` : ""}
       ${this._webUiLink()}`;
   }
 
@@ -1126,6 +1200,7 @@ class BleLocPanel extends HTMLElement {
     else if (s.kind === "device") html = this._deviceDetails(s.id);
     else if (s.kind === "discovered") html = this._discoveredDetails(s.id);
     else if (s.kind === "manual") html = this._manualDetails();
+    else if (s.kind === "setup") html = this._setupDetails();
     const scroll = this.$details.querySelector(".body")?.scrollTop ?? 0;
     this.$details.innerHTML = html;
     const body = this.$details.querySelector(".body");
@@ -1329,10 +1404,226 @@ class BleLocPanel extends HTMLElement {
       </div>`;
   }
 
+  // -- add-device wizard
+
+  _setupStateHtml() {
+    const t = (k, p) => this._t(k, p);
+    const s = this._setup;
+    if (!s) return "";
+    if (s.error) return `<div class="message error">${esc(s.error)}</div>`;
+    if (s.active) return `<div class="busy"></div><p class="hint">${t("setup_searching", { count: s.candidates.length })}</p>`;
+    return `<p class="hint">${esc(t("setup_stopped"))}</p>
+      <div class="actions"><button class="action" data-a="setup-rescan">${icon(I.mdiRefresh)}${esc(t("setup_again"))}</button></div>`;
+  }
+
+  _setupKind(c) {
+    return this._t(`k_${c.kind}`);
+  }
+
+  _signal(rssi) {
+    const n = rssi >= -60 ? 4 : rssi >= -70 ? 3 : rssi >= -80 ? 2 : 1;
+    const label = `${Math.round(rssi)} dBm`;
+    return `<span class="signal" title="${label}" aria-label="${label}">${[1, 2, 3, 4].map((i) => `<i class="${i <= n ? "on" : ""}" style="height:${i * 25}%"></i>`).join("")}</span>`;
+  }
+
+  _setupItemsHtml() {
+    const t = (k, p) => this._t(k, p);
+    const s = this._setup;
+    const f = (s.filter ?? "").trim().toLowerCase();
+    const shown = s.candidates.filter((c) => !f || [c.label, c.vendor, c.node_name, c.id].some((v) => v && String(v).toLowerCase().includes(f)));
+    if (!shown.length) return `<div class="empty-list">${esc(t(s.candidates.length ? "setup_no_match" : "setup_none"))}</div>`;
+    return shown
+      .map((c) => {
+        const secondary = [this._setupKind(c), c.name && c.vendor ? c.vendor : null, c.node_name ? t("setup_near", { node: c.node_name }) : null].filter(Boolean).join(" · ");
+        return `<button class="item" data-a="setup-pick" data-v="${esc(c.id)}">
+          <span class="ring ${c.kind === "private" ? "" : "dashed"}" style="--ring:var(--bl-device-color)">${icon(SETUP_ICONS[c.kind] ?? I.mdiBluetooth)}</span>
+          <span class="text"><span>${esc(c.label)}</span><span class="secondary">${secondary}</span></span>
+          ${this._signal(c.rssi)}
+        </button>`;
+      })
+      .join("");
+  }
+
+  _updateSetupList() {
+    const list = this.$details.querySelector("[data-setup-list]");
+    const state = this.$details.querySelector("[data-setup-state]");
+    if (!list || !state || this._setup?.step !== "list") {
+      this._render("details");
+      return;
+    }
+    list.innerHTML = this._setupItemsHtml();
+    state.innerHTML = this._setupStateHtml();
+  }
+
+  _setupDetails() {
+    const t = (k, p) => this._t(k, p);
+    const s = this._setup;
+    if (!s) return "";
+    const nav = `<nav role="tablist"><button role="tab" class="active" aria-selected="true">${esc(t("tab_overview"))}</button></nav>`;
+    if (!this._isAdmin) {
+      return `${this._detailHeader({ ring: "var(--primary-color)", path: I.mdiBluetoothConnect, title: t("setup_title") })}${nav}
+        <div class="body"><div class="message">${esc(t("admin_only"))}</div></div>`;
+    }
+    if (s.step === "list") {
+      return `${this._detailHeader({ ring: "var(--primary-color)", path: I.mdiBluetoothConnect, title: t("setup_title") })}${nav}
+        <div class="body">
+          <p class="hint">${esc(t("setup_intro"))}</p>
+          <label class="search">${icon(I.mdiMagnify)}<input type="search" data-setup-filter placeholder="${esc(t("setup_filter"))}" value="${esc(s.filter ?? "")}" autocomplete="off"></label>
+          <div data-setup-state>${this._setupStateHtml()}</div>
+          <div class="setup-list" data-setup-list>${this._setupItemsHtml()}</div>
+        </div>`;
+    }
+    const c = s.pick;
+    const node = c.node_name ?? c.node_id ?? "";
+    const header = this._detailHeader({
+      ring: "var(--bl-device-color)",
+      path: SETUP_ICONS[c.kind] ?? I.mdiBluetooth,
+      dashed: c.kind !== "private",
+      title: c.label,
+      subtitle: [this._setupKind(c), c.vendor].filter(Boolean).join(" · "),
+      chips: [node ? this._chip(t("setup_near", { node })) : "", this._chip(`${Math.round(c.rssi)} dBm`)].filter(Boolean),
+    });
+    if (s.step === "waiting") {
+      const wait = s.method === "phone" ? t("wait_phone", { node }) : t("wait_pair", { node });
+      return `${header}${nav}
+        <div class="body">
+          <div class="busy"></div>
+          <div class="message">${wait}</div>
+          <div class="actions"><button class="action" data-a="setup-cancel">${icon(I.mdiClose)}${esc(t("cancel"))}</button></div>
+        </div>`;
+    }
+    const f = this._form;
+    const hint = c.method === "add" ? t("hint_add") : c.method === "pair" ? t("hint_pair", { node }) : t("hint_phone");
+    const go = c.method === "add" ? t("setup_add") : t("setup_pair");
+    return `${header}${nav}
+      <div class="body">
+        <form class="form" data-submit="setup-start">
+          <label>${esc(t("f_name"))}<input name="name" autocomplete="off" placeholder="${esc(c.label)}" value="${esc(f.name ?? "")}"></label>
+          <label>${esc(t("f_kind"))}<select name="kind">
+            <option value="person" ${f.kind === "person" ? "selected" : ""}>${esc(t("kind_person"))}</option>
+            <option value="item" ${f.kind === "item" ? "selected" : ""}>${esc(t("kind_item"))}</option>
+          </select></label>
+          <label>${esc(t("f_person"))}<input name="person" autocomplete="off" placeholder="${esc(t("person_placeholder"))}" value="${esc(f.person ?? "")}"></label>
+          <p class="hint" style="margin:0">${hint}</p>
+          <div class="actions">
+            <button class="action primary" type="submit" ${this._busy ? "disabled" : ""}>${icon(c.method === "add" ? I.mdiCheck : I.mdiBluetoothConnect)}${esc(go)}</button>
+            ${c.can_phone_pair && c.method === "pair" ? `<button class="action" type="button" data-a="setup-phone" ${this._busy ? "disabled" : ""}>${icon(I.mdiBluetoothSettings)}${esc(t("setup_phone"))}</button>` : ""}
+            <button class="action" type="button" data-a="setup-back">${icon(I.mdiChevronLeft)}${esc(t("setup_back"))}</button>
+          </div>
+        </form>
+        ${this._status()}
+        ${this._table(t("general"), [
+          [t("f_vendor"), c.vendor],
+          [t("f_nearest"), node],
+          [t("f_signal"), `${Math.round(c.rssi)} dBm`],
+          [t("f_id"), `<span class="mono">${esc(c.id)}</span>`, true],
+        ])}
+      </div>`;
+  }
+
+  async _startSetup() {
+    this._setup = { step: "list", active: false, candidates: [], filter: "", pick: null, id: null, error: null };
+    await this._startScan();
+  }
+
+  async _startScan() {
+    const s = this._setup;
+    if (!s) return;
+    try {
+      await this._hass.callWS({ type: "bleloc/setup/scan", entry_id: this._entryId, active: true });
+      s.active = true;
+      s.error = null;
+    } catch (err) {
+      s.error = err?.message ?? String(err);
+    }
+    if (this._setup !== s) return;
+    this._updateSetupList();
+    this._pollSetup();
+  }
+
+  _pollSetup() {
+    clearTimeout(this._setupTimer);
+    const s = this._setup;
+    if (!s) return;
+    const tick = async () => {
+      if (this._setup !== s) return;
+      try {
+        if (s.step === "waiting" && s.id) {
+          const st = await this._hass.callWS({ type: "bleloc/setup/status", entry_id: this._entryId, setup_id: s.id });
+          if (this._setup !== s) return;
+          if (st.state === "done") {
+            await this._setupDone(st);
+            return;
+          }
+          if (st.state === "failed") {
+            s.step = "form";
+            s.id = null;
+            this._message = { error: true, text: st.error || this._t("setup_failed") };
+            this._render("details");
+          }
+        } else {
+          const r = await this._hass.callWS({ type: "bleloc/setup/candidates", entry_id: this._entryId });
+          if (this._setup !== s) return;
+          s.active = !!r.active;
+          s.candidates = r.candidates ?? [];
+          s.error = null;
+          if (s.step === "list") this._updateSetupList();
+        }
+      } catch (err) {
+        if (this._setup !== s) return;
+        s.error = err?.message ?? String(err);
+        if (s.step === "list") this._updateSetupList();
+      }
+      if (this._setup === s && (s.active || s.step === "waiting")) this._setupTimer = setTimeout(tick, s.step === "waiting" ? 1000 : 2000);
+    };
+    tick();
+  }
+
+  async _setupStartFrom(form, method) {
+    const s = this._setup;
+    const c = s?.pick;
+    if (!c || !form) return;
+    const f = Object.fromEntries(new FormData(form));
+    const msg = { type: "bleloc/setup/start", candidate_id: c.id, name: (f.name ?? "").trim() || c.label, kind: f.kind };
+    if (f.person?.trim()) msg.person = f.person.trim();
+    if (method) msg.method = method;
+    const st = await this._call(msg);
+    if (!st || this._setup !== s) return;
+    if (st.state === "done") {
+      await this._setupDone(st);
+      return;
+    }
+    s.id = st.id;
+    s.method = st.method;
+    s.step = "waiting";
+    this._render("details");
+    this._pollSetup();
+  }
+
+  async _setupDone(st) {
+    this._toast(this._t("t_setup_done", { name: st.device_name ?? "" }));
+    if (this._setup) this._setup.step = "done";
+    this._endSetup();
+    await this._load(true);
+    if (this._devices().some((d) => d.id === st.device_id)) this._select("device", st.device_id);
+    else this._select(null);
+  }
+
+  _endSetup() {
+    const s = this._setup;
+    if (!s) return;
+    this._setup = null;
+    clearTimeout(this._setupTimer);
+    const call = (msg) => this._hass?.callWS({ entry_id: this._entryId, ...msg }).catch(() => undefined);
+    if (s.id && s.step === "waiting") call({ type: "bleloc/setup/cancel", setup_id: s.id });
+    if (s.active) call({ type: "bleloc/setup/scan", active: false });
+  }
+
   // ------------------------------------------------------------ selection
 
   _select(kind, id, { center = false } = {}) {
     const same = this._selected?.kind === kind && this._selected?.id === id;
+    if (!same && this._selected?.kind === "setup") this._endSetup();
     this._selected = kind ? { kind, id } : null;
     if (!same) {
       this._detailTab = "overview";
@@ -1342,6 +1633,7 @@ class BleLocPanel extends HTMLElement {
         const d = this._discovered().find((x) => x.id === id);
         this._form = { name: d?.name && d.name !== d.id ? d.name : "" };
       }
+      if (kind === "setup") this._startSetup();
     }
     if (kind && this._narrow) this._sidebarOpen = false;
     if (center) this._centerSelected();
@@ -1419,6 +1711,11 @@ class BleLocPanel extends HTMLElement {
 
   _onInput(e) {
     const el = e.target;
+    if (el.hasAttribute?.("data-setup-filter") && this._setup) {
+      this._setup.filter = el.value;
+      this._updateSetupList();
+      return;
+    }
     if (el === this.$searchInput) {
       this._search = el.value;
       this._render("sidebar");
@@ -1499,6 +1796,43 @@ class BleLocPanel extends HTMLElement {
       case "manual":
         this._select("manual", "manual");
         break;
+      case "setup":
+        this._select("setup", "setup");
+        break;
+      case "setup-pick": {
+        const c = this._setup?.candidates.find((x) => x.id === el.dataset.v);
+        if (!c) break;
+        this._setup.pick = c;
+        this._setup.step = "form";
+        this._message = null;
+        this._form = { name: c.name ?? "", kind: c.kind === "private" ? "person" : "item", person: "" };
+        this._render("details");
+        break;
+      }
+      case "setup-back":
+        if (!this._setup) break;
+        this._setup.step = "list";
+        this._setup.pick = null;
+        this._message = null;
+        this._render("details");
+        if (!this._setup.active) this._startScan();
+        break;
+      case "setup-rescan":
+        this._startScan();
+        break;
+      case "setup-phone":
+        await this._setupStartFrom(el.closest("form"), "phone");
+        break;
+      case "setup-cancel": {
+        const s = this._setup;
+        if (!s?.id) break;
+        this._hass.callWS({ type: "bleloc/setup/cancel", entry_id: this._entryId, setup_id: s.id }).catch(() => undefined);
+        s.id = null;
+        s.step = "form";
+        this._render("details");
+        this._pollSetup();
+        break;
+      }
       case "web-ui":
         this._openWebUi();
         break;
@@ -1625,6 +1959,9 @@ class BleLocPanel extends HTMLElement {
       }
       case "adopt":
         await this._adopt(el);
+        break;
+      case "setup-start":
+        await this._setupStartFrom(el);
         break;
       default:
         break;

@@ -21,7 +21,7 @@
         <div class="mb-2 flex flex-wrap items-end gap-2">
             <div data-for-mode="room"><label class="label">Raumname</label><input class="input" name="roomName" data-testid="room-name" /></div>
             <div data-for-mode="room"><label class="label">ID (optional)</label><input class="input" name="roomId" /></div>
-            <div data-for-mode="room"><label class="label">HA-Bereich</label><input class="input" name="haAreaId" placeholder="z. B. kuche" /></div>
+            <div data-for-mode="room"><label class="label">Bereich in Home Assistant</label><partial name="_HaSelect" model='new HaSelect("haAreaId", null, true, Model.HaFloorId, Fill: "roomName", TestId: "ha-area")' /></div>
             <div data-for-mode="wall"><label class="label">Dämpfung (dB)</label><input class="input w-24" name="attenuationDb" type="number" step="0.5" value="4" /></div>
             <div data-for-mode="stairs passage"><label class="label">Name</label><input class="input" name="zoneName" /></div>
             <div data-for-mode="scale"><label class="label">Strecke (m)</label><input class="input w-28" name="distance" data-testid="scale-distance" /></div>
@@ -40,7 +40,7 @@
                     <div><label class="label">Ebene</label><input class="input" name="Level" type="number" value="@Model.Level" /></div>
                     <div><label class="label">Höhe über Grund (m)</label><input class="input" name="Elevation" type="number" step="0.01" value="@Model.Elevation.ToString(System.Globalization.CultureInfo.InvariantCulture)" /></div>
                     <div><label class="label">Raumhöhe (m)</label><input class="input" name="Height" type="number" step="0.01" value="@Model.Height.ToString(System.Globalization.CultureInfo.InvariantCulture)" /></div>
-                    <div><label class="label">HA-Etage</label><input class="input" name="HaFloorId" value="@Model.HaFloorId" /></div>
+                    <div><label class="label">Etage in HA</label><partial name="_HaSelect" model='new HaSelect("HaFloorId", Model.HaFloorId, false, TestId: "ha-floor")' /></div>
                     <div><label class="label">Breite ohne Plan (m)</label><input class="input" name="WidthM" type="number" step="0.1" value="@Model.WidthM.ToString(System.Globalization.CultureInfo.InvariantCulture)" /></div>
                     <div><label class="label">Tiefe ohne Plan (m)</label><input class="input" name="DepthM" type="number" step="0.1" value="@Model.DepthM.ToString(System.Globalization.CultureInfo.InvariantCulture)" /></div>
                 </div>
@@ -65,10 +65,10 @@
                 @foreach (var r in Model.Rooms.OrderBy(r => r.Name))
                 {
                     <li>
-                        <form asp-action="UpdateRoom" asp-route-id="@r.Id" method="post" class="flex items-end gap-1">
+                        <form asp-action="UpdateRoom" asp-route-id="@r.Id" method="post" class="flex flex-wrap items-end gap-1">
                             <input type="hidden" name="floorId" value="@Model.Id" />
-                            <div class="flex-1"><input class="input" name="name" value="@r.Name" /></div>
-                            <div class="w-28"><input class="input" name="haAreaId" value="@r.HaAreaId" placeholder="HA-Bereich" /></div>
+                            <div class="min-w-0 flex-1 basis-32"><input class="input" name="name" value="@r.Name" aria-label="Raumname" /></div>
+                            <div class="min-w-0 flex-1 basis-32"><partial name="_HaSelect" model='new HaSelect("haAreaId", r.HaAreaId, true, Model.HaFloorId)' /></div>
                             <button class="btn-secondary btn-sm" type="submit">OK</button>
                         </form>
                     </li>

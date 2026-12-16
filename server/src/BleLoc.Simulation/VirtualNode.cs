@@ -269,6 +269,24 @@ public sealed class VirtualNode : IAsyncDisposable
                     case Command.Types.Action.EnrollStop:
                         SendAck(frame.Sequence, Ack.Types.Result.Ok);
                         break;
+                    case Command.Types.Action.Pair:
+                        // Like the firmware: connect to the address, pair, report the IRK (empty for a fixed address).
+                        if (cmd.PairAddress.Length != 6)
+                        {
+                            SendAck(frame.Sequence, Ack.Types.Result.Invalid);
+                            break;
+                        }
+                        SendAck(frame.Sequence, Ack.Types.Result.Ok);
+                        if (EnrollmentResult is { } pr)
+                        {
+                            var addr = cmd.PairAddress;
+                            _ = Task.Delay(500).ContinueWith(_ =>
+                            {
+                                var e = new Enrolled { Irk = ByteString.CopyFrom(pr.Irk), Name = pr.Name, Address = addr };
+                                SendReliable(FrameType.Enrolled, e.ToByteArray());
+                            });
+                        }
+                        break;
                     default:
                         SendAck(frame.Sequence, Ack.Types.Result.Unsupported);
                         break;

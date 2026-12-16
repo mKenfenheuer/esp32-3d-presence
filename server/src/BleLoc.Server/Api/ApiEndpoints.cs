@@ -48,6 +48,39 @@ public static class ApiEndpoints
             .Where(d => !(runtime.Nodes.TryGetValue(d.Id, out var s) && s.Online))
             .Select(d => new { d.Id, Address = d.Address.ToString(), d.Port, d.Board, d.Firmware, d.Name, d.LastSeen })));
         api.MapPost("/discovered/adopt", AdoptDiscoveredAsync);
+        api.MapPost("/setup/scan", async (DeviceSetupService setup, CancellationToken ct) =>
+        {
+            await setup.StartScanAsync(ct);
+            return Json(new { ok = true, until = setup.ScanUntil });
+        });
+        api.MapDelete("/setup/scan", async (DeviceSetupService setup, CancellationToken ct) =>
+        {
+            await setup.StopScanAsync(ct);
+            return Json(new { ok = true });
+        });
+        api.MapGet("/setup/candidates", async (DeviceSetupService setup, CancellationToken ct) =>
+        {
+            if (setup.ScanActive) await setup.StartScanAsync(ct);
+            return Json(new { active = setup.ScanActive, candidates = setup.Candidates() });
+        });
+        api.MapPost("/setup", async (SetupRequest request, DeviceSetupService setup, CancellationToken ct) =>
+        {
+            try { return Json(await setup.StartAsync(request, ct)); }
+            catch (SetupException ex) { return Error(ex.Message, StatusCodes.Status409Conflict); }
+        });
+        api.MapGet("/setup/{id}", async (string id, DeviceSetupService setup, CancellationToken ct) =>
+            await setup.PollAsync(id, ct) is { } status ? Json(status) : Error("Unknown setup.", StatusCodes.Status404NotFound));
+        api.MapDelete("/setup/{id}", async (string id, DeviceSetupService setup, CancellationToken ct) =>
+        {
+            await setup.CancelAsync(id, ct);
+            return Json(new { ok = true });
+        });
+        api.MapPut("/ha/registry", (HaRegistryUpdate update, HaRegistry registry) =>
+        {
+            registry.Update(update);
+            return Json(new { ok = true, floors = registry.Floors.Count, areas = registry.Areas.Count });
+        });
+        api.MapGet("/ha/registry", (HaRegistry registry) => Json(new { floors = registry.Floors, areas = registry.Areas, updated_at = registry.UpdatedAt }));
         api.Map("/ws", HandleWebSocketAsync);
     }
 

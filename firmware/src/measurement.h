@@ -20,4 +20,6 @@ struct RawMeasurement {
   uint8_t fragment_len;
   uint8_t fragment[bleloc::kFindMyFragmentSize];
   char name[bleloc::kNameSize];
+  bool connectable;     // only filled while names are requested
+  uint16_t company_id;  // same
 };

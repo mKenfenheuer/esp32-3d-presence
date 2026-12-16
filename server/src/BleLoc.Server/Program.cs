@@ -109,6 +109,9 @@ public partial class Program
         builder.Services.AddSingleton<MeasurementQueue>();
         builder.Services.AddSingleton<NodeConfigBuilder>();
         builder.Services.AddSingleton<EnrollmentService>();
+        builder.Services.AddSingleton<HaRegistry>();
+        builder.Services.AddSingleton<DeviceSetupService>();
+        builder.Services.AddHostedService(sp => sp.GetRequiredService<DeviceSetupService>());
         builder.Services.AddSingleton<LiveState>();
         builder.Services.AddSingleton<NodeDiscovery>();
         builder.Services.AddScoped<NodeAdoptionService>();

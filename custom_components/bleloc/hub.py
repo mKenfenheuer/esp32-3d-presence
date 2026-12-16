@@ -13,7 +13,12 @@ import aiohttp
 
 from homeassistant.config_entries import ConfigEntry
 from homeassistant.core import HomeAssistant, callback
-from homeassistant.helpers import area_registry as ar, device_registry as dr
+from homeassistant.helpers import (
+    area_registry as ar,
+    device_registry as dr,
+    floor_registry as fr,
+)
+from homeassistant.helpers.debounce import Debouncer
 from homeassistant.helpers.dispatcher import async_dispatcher_send
 
 from .api import BleLocAuthError, BleLocClient, BleLocConnectionError, BleLocError
@@ -54,6 +59,10 @@ class BleLocHub:
         self._backoff = RECONNECT_MIN
         self._area_assigned: set[str] = set()
         self._listeners: list[Callable[[dict[str, Any]], None]] = []
+        self._unsub_registry: list[Callable[[], None]] = []
+        self._registry_debouncer = Debouncer(
+            hass, _LOGGER, cooldown=2.0, immediate=False, function=self.async_push_registry
+        )
 
     # ------------------------------------------------------------------ access
 
@@ -81,16 +90,48 @@ class BleLocHub:
         self._apply_snapshot(snapshot, notify=False)
         # The REST snapshot is current; the WebSocket keeps it current from here.
         self.connected = True
+        await self.async_push_registry()
+
+    def _registry_payload(self) -> dict[str, Any]:
+        """Floors and areas of Home Assistant, for the selects in the BLE-Loc web UI."""
+        floors = [
+            {"floor_id": f.floor_id, "name": f.name, "level": f.level, "icon": f.icon}
+            for f in fr.async_get(self.hass).async_list_floors()
+        ]
+        areas = [
+            {"area_id": a.id, "name": a.name, "floor_id": a.floor_id, "icon": a.icon}
+            for a in ar.async_get(self.hass).async_list_areas()
+        ]
+        return {"floors": floors, "areas": areas}
+
+    async def async_push_registry(self) -> None:
+        """Send the floor and area registry to the server; older servers ignore it."""
+        try:
+            await self.client.async_request("PUT", "/ha/registry", self._registry_payload())
+        except (BleLocError, BleLocConnectionError, aiohttp.ClientError, TimeoutError) as err:
+            _LOGGER.debug("Sending floors and areas to BLE-Loc failed: %s", err)
+
+    @callback
+    def _registry_changed(self, _event: Any) -> None:
+        self._registry_debouncer.async_schedule_call()
 
     @callback
     def async_start(self) -> None:
         """Start the WebSocket loop as a background task of the entry."""
+        self._unsub_registry = [
+            self.hass.bus.async_listen(ar.EVENT_AREA_REGISTRY_UPDATED, self._registry_changed),
+            self.hass.bus.async_listen(fr.EVENT_FLOOR_REGISTRY_UPDATED, self._registry_changed),
+        ]
         self._task = self.entry.async_create_background_task(
             self.hass, self._run(), name=f"bleloc websocket {self.entry.title}"
         )
 
     async def async_stop(self) -> None:
         """Stop the WebSocket loop."""
+        for unsub in self._unsub_registry:
+            unsub()
+        self._unsub_registry = []
+        self._registry_debouncer.async_shutdown()
         if self._ws is not None and not self._ws.closed:
             await self._ws.close()
         if self._task is not None:
@@ -124,6 +165,9 @@ class BleLocHub:
 
     async def _listen(self) -> None:
         self._ws = ws = await self.client.async_ws_connect()
+        if not self.connected:
+            # Reconnected: the server may have restarted or been reinstalled.
+            self.hass.async_create_task(self.async_push_registry())
         try:
             async for msg in ws:
                 if msg.type == aiohttp.WSMsgType.TEXT:

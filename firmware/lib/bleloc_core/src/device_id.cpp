@@ -70,7 +70,11 @@ AdvFields parse_adv(const uint8_t* data, size_t len) {
         }
         break;
       case kAdManufacturer:
-        if (vlen >= 2 && uint16_t(v[0] | (v[1] << 8)) == kCompanyApple) parse_apple(v + 2, vlen - 2, &f);
+        if (vlen >= 2) {
+          const uint16_t company = uint16_t(v[0] | (v[1] << 8));
+          if (f.company_id == 0) f.company_id = company;
+          if (company == kCompanyApple) parse_apple(v + 2, vlen - 2, &f);
+        }
         break;
       default:
         break;
@@ -98,6 +102,7 @@ bool derive_device(const AdvInput& in, const DeriveOptions& opt, DeviceInfo* out
   *out = DeviceInfo();
   const AdvFields f = parse_adv(in.data, in.len);
   std::memcpy(out->name, f.name, sizeof(out->name));
+  out->company_id = f.company_id;
   if (f.has_tx_power_level) {
     out->has_tx_power = true;
     out->tx_power = f.tx_power_level;

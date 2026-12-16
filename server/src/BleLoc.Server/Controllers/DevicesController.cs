@@ -43,7 +43,8 @@ public sealed class DevicesController(
     CalibrationService calibration,
     HistoryService history,
     UdpTransport udp,
-    SiteModelProvider site) : UiController
+    SiteModelProvider site,
+    DeviceSetupService setup) : UiController
 {
     public async Task<IActionResult> Index(CancellationToken ct)
     {
@@ -174,6 +175,49 @@ public sealed class DevicesController(
         var s = since.ToUniversalTime();
         var r = enrollment.Recent.FirstOrDefault(e => e.ReceivedAt >= s.AddSeconds(-1));
         return r is null ? Json(null) : Json(new { irk = r.IrkHex, name = r.Name, nodeId = r.NodeId });
+    }
+
+    // ---------------------------------------------------------------- add a device by name
+
+    /// <summary>Starts the scan session: nodes report names and details for 3 minutes.</summary>
+    [HttpPost]
+    public async Task<IActionResult> ScanStart(CancellationToken ct)
+    {
+        await setup.StartScanAsync(ct);
+        return Json(new { ok = true });
+    }
+
+    [HttpPost]
+    public async Task<IActionResult> ScanStop(CancellationToken ct)
+    {
+        await setup.StopScanAsync(ct);
+        return Json(new { ok = true });
+    }
+
+    /// <summary>Devices in range; polling keeps the scan session open.</summary>
+    [HttpGet]
+    public async Task<IActionResult> Scan(CancellationToken ct)
+    {
+        if (setup.ScanActive) await setup.StartScanAsync(ct);
+        return Json(new { active = setup.ScanActive, candidates = setup.Candidates() });
+    }
+
+    [HttpPost]
+    public async Task<IActionResult> Setup([FromBody] SetupRequest request, CancellationToken ct)
+    {
+        try { return Json(await setup.StartAsync(request, ct)); }
+        catch (SetupException ex) { return JsonError(ex.Message, 409); }
+    }
+
+    [HttpGet]
+    public async Task<IActionResult> SetupStatus(string id, CancellationToken ct)
+        => await setup.PollAsync(id, ct) is { } status ? Json(status) : JsonError("Unbekannter Vorgang.", 404);
+
+    [HttpPost]
+    public async Task<IActionResult> SetupCancel(string id, CancellationToken ct)
+    {
+        await setup.CancelAsync(id, ct);
+        return Json(new { ok = true });
     }
 
     /// <summary>Starts the 30 s reference RSSI measurement at 1 m in front of a node.</summary>

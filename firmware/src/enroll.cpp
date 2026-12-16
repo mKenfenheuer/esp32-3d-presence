@@ -27,6 +27,7 @@ constexpr uint16_t kUuidBattery = 0x180F;
 constexpr size_t kMaxAdvName = 18;
 
 std::atomic<bool> s_active{false};
+bool s_central = false;  // pairing started by the node (PAIR command) instead of the phone
 Callback s_callback = nullptr;
 uint16_t s_conn = BLE_HS_CONN_HANDLE_NONE;
 bool s_done = false;
@@ -227,6 +228,15 @@ void on_encrypted(uint16_t conn) {
   ble_store_value_sec value = {};
   if (ble_store_read_peer_sec(&key, &value) != 0 || !value.irk_present) {
     ESP_LOGW(TAG, "peer bonded without IRK (no private address in use?)");
+    if (s_central) {
+      // A device with a fixed address: report its address, the server tracks it by that.
+      uint8_t addr[6];
+      bleloc::reverse_bytes(desc.peer_id_addr.val, addr, 6);
+      s_peer = desc.peer_id_addr;
+      s_done = true;
+      if (s_callback) s_callback(nullptr, addr);
+      esp_timer_start_once(s_finish_timer, 500 * 1000);
+    }
     return;
   }
   uint8_t irk[16];
@@ -248,8 +258,11 @@ int gap_event(ble_gap_event* ev, void*) {
       ESP_LOGI(TAG, "connect, status %d", ev->connect.status);
       if (ev->connect.status == 0) {
         s_conn = ev->connect.conn_handle;
+        // As central this starts pairing; the device shows its pairing prompt.
         const int rc = ble_gap_security_initiate(s_conn);
         if (rc != 0) ESP_LOGW(TAG, "security request failed: %d", rc);
+      } else if (s_central) {
+        stop();
       } else if (s_active) {
         start_advertising();
       }
@@ -257,15 +270,20 @@ int gap_event(ble_gap_event* ev, void*) {
     case BLE_GAP_EVENT_DISCONNECT:
       ESP_LOGI(TAG, "disconnect, reason 0x%x", ev->disconnect.reason);
       s_conn = BLE_HS_CONN_HANDLE_NONE;
-      if (s_done) {
-        ble_store_util_delete_peer(&s_peer);
-      } else if (s_active) {
+      if (s_done) ble_store_util_delete_peer(&s_peer);
+      if (s_central) {
+        stop();
+      } else if (!s_done && s_active) {
         start_advertising();
       }
       return 0;
     case BLE_GAP_EVENT_ENC_CHANGE:
       ESP_LOGI(TAG, "encryption change, status %d", ev->enc_change.status);
-      if (ev->enc_change.status == 0) on_encrypted(ev->enc_change.conn_handle);
+      if (ev->enc_change.status == 0) {
+        on_encrypted(ev->enc_change.conn_handle);
+      } else if (s_central && s_conn != BLE_HS_CONN_HANDLE_NONE) {
+        ble_gap_terminate(s_conn, BLE_ERR_REM_USER_CONN_TERM);  // declined on the device
+      }
       return 0;
     case BLE_GAP_EVENT_REPEAT_PAIRING: {
       ble_gap_conn_desc desc;
@@ -310,9 +328,37 @@ void init() {
   esp_timer_create(&args, &s_finish_timer);
 }
 
+esp_err_t pair(const uint8_t address[6], uint8_t address_type, uint32_t timeout_s, Callback cb) {
+  if (!ble::synced()) return ESP_ERR_INVALID_STATE;
+  if (s_active) stop();
+  s_callback = cb;
+  s_done = false;
+  s_central = true;
+  s_active = true;
+  ble_addr_t peer = {};
+  peer.type = address_type ? BLE_ADDR_RANDOM : BLE_ADDR_PUBLIC;
+  bleloc::reverse_bytes(address, peer.val, 6);
+  // NimBLE refuses to connect while discovery runs, and the advertising slot
+  // is not needed either.
+  ble::pause_scan(true);
+  ble::suspend_beacon(true);
+  const int rc = ble_gap_connect(ble::own_addr_type(), &peer, 15000, nullptr, gap_event, nullptr);
+  if (rc != 0) {
+    ESP_LOGE(TAG, "connect failed: %d", rc);
+    stop();
+    return ESP_FAIL;
+  }
+  esp_timer_stop(s_timeout_timer);
+  esp_timer_start_once(s_timeout_timer, uint64_t(timeout_s ? timeout_s : 60) * 1000000);
+  ESP_LOGI(TAG, "pairing with %02x:%02x:%02x:%02x:%02x:%02x", address[0], address[1], address[2], address[3],
+           address[4], address[5]);
+  return ESP_OK;
+}
+
 esp_err_t start(const char* name, uint32_t timeout_s, Callback cb) {
   if (!ble::synced()) return ESP_ERR_INVALID_STATE;
   if (s_active) stop();
+  s_central = false;
   copy_str(s_name, sizeof(s_name), (name && name[0]) ? name : "BLE-Loc Enroll");
   s_callback = cb;
   s_done = false;
@@ -337,10 +383,18 @@ void stop() {
   if (!s_active) return;
   s_active = false;
   esp_timer_stop(s_timeout_timer);
-  ble_gap_adv_stop();
+  if (s_central) {
+    if (ble_gap_conn_active()) ble_gap_conn_cancel();
+  } else {
+    ble_gap_adv_stop();
+  }
   if (s_conn != BLE_HS_CONN_HANDLE_NONE) ble_gap_terminate(s_conn, BLE_ERR_REM_USER_CONN_TERM);
   ble_svc_gap_device_name_set("BLE-Loc");
   ble::suspend_beacon(false);
+  if (s_central) {
+    s_central = false;
+    ble::pause_scan(false);
+  }
   ESP_LOGI(TAG, "enrollment closed");
 }
 

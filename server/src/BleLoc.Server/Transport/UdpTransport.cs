@@ -274,7 +274,10 @@ public sealed class UdpTransport(
                 now,
                 m.Address.Length == 6 ? m.Address.ToByteArray() : null,
                 m.FindmyStatus,
-                string.IsNullOrEmpty(m.Name) ? null : m.Name));
+                string.IsNullOrEmpty(m.Name) ? null : m.Name,
+                m.AddressType == 1,
+                m.Connectable,
+                m.CompanyId));
         }
         if (list.Count > 0) measurements.Write(list);
     }
