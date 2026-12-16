@@ -214,6 +214,59 @@ async def test_hassio_flow(hass: HomeAssistant, fake_server: FakeBleLocServer) -
     assert result["result"].unique_id == SERVER_ID
 
 
+def _hassio(server: FakeBleLocServer) -> HassioServiceInfo:
+    return HassioServiceInfo(
+        config={
+            "host": server.host,
+            "port": server.port,
+            "api_key": API_KEY,
+            "id": SERVER_ID,
+        },
+        name="BLE-Loc",
+        slug="bleloc",
+        uuid="1234",
+    )
+
+
+async def test_hassio_flow_replaces_zeroconf_flow(
+    hass: HomeAssistant, fake_server: FakeBleLocServer
+) -> None:
+    """The app shows up via mDNS first: the Supervisor flow takes its place."""
+    zeroconf = await hass.config_entries.flow.async_init(
+        DOMAIN,
+        context={"source": SOURCE_ZEROCONF},
+        data=_zeroconf(fake_server, {"id": SERVER_ID}),
+    )
+    assert zeroconf["step_id"] == "zeroconf_confirm"
+
+    hassio = await hass.config_entries.flow.async_init(
+        DOMAIN, context={"source": SOURCE_HASSIO}, data=_hassio(fake_server)
+    )
+    assert hassio["step_id"] == "hassio_confirm"
+    flows = hass.config_entries.flow.async_progress_by_handler(DOMAIN)
+    assert [flow["flow_id"] for flow in flows] == [hassio["flow_id"]]
+
+
+async def test_zeroconf_flow_gives_way_to_hassio_flow(
+    hass: HomeAssistant, fake_server: FakeBleLocServer
+) -> None:
+    """mDNS after the Supervisor discovery does not add a second card."""
+    hassio = await hass.config_entries.flow.async_init(
+        DOMAIN, context={"source": SOURCE_HASSIO}, data=_hassio(fake_server)
+    )
+    assert hassio["step_id"] == "hassio_confirm"
+
+    zeroconf = await hass.config_entries.flow.async_init(
+        DOMAIN,
+        context={"source": SOURCE_ZEROCONF},
+        data=_zeroconf(fake_server, {"id": SERVER_ID}),
+    )
+    assert zeroconf["type"] is FlowResultType.ABORT
+    assert zeroconf["reason"] == "already_in_progress"
+    flows = hass.config_entries.flow.async_progress_by_handler(DOMAIN)
+    assert [flow["flow_id"] for flow in flows] == [hassio["flow_id"]]
+
+
 async def test_hassio_flow_cannot_connect(hass: HomeAssistant) -> None:
     """Confirmation fails cleanly if the app is not reachable."""
     result = await hass.config_entries.flow.async_init(

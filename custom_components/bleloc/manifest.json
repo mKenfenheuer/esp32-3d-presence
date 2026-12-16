@@ -16,7 +16,7 @@
   "iot_class": "local_push",
   "issue_tracker": "https://github.com/mKenfenheuer/esp32-3d-presence/issues",
   "requirements": ["py-improv-ble-client>=2.0.1"],
-  "version": "0.2.0",
+  "version": "0.2.1",
   "zeroconf": [
     "_bleloc._tcp.local.",
     { "type": "_bleloc-node._tcp.local.", "properties": { "adopted": "0" } }

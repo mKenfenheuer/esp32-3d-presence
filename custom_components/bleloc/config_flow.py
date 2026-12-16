@@ -274,7 +274,10 @@ class BleLocConfigFlow(ConfigFlow, domain=DOMAIN):
         self._port = int(config.get(CONF_PORT) or DEFAULT_PORT)
         self._api_key = str(api_key)
         self._name = discovery_info.name or DEFAULT_NAME
-        await self.async_set_unique_id(str(server_id))
+        # The app announces itself both via the Supervisor and via mDNS. The
+        # Supervisor discovery carries the API key, so it replaces a pending
+        # mDNS flow for the same server instead of giving way to it.
+        await self.async_set_unique_id(str(server_id), raise_on_progress=False)
         self._abort_if_unique_id_configured(
             updates={
                 CONF_HOST: self._host,
@@ -282,6 +285,15 @@ class BleLocConfigFlow(ConfigFlow, domain=DOMAIN):
                 CONF_API_KEY: self._api_key,
             }
         )
+        for flow in self._async_in_progress(include_uninitialized=True):
+            if (
+                flow["flow_id"] == self.flow_id
+                or flow["context"].get("unique_id") != self.unique_id
+            ):
+                continue
+            if flow["context"].get("source") == SOURCE_HASSIO:
+                return self.async_abort(reason="already_in_progress")
+            self.hass.config_entries.flow.async_abort(flow["flow_id"])
         self.context["title_placeholders"] = {"name": self._name}
         return await self.async_step_hassio_confirm()
 
