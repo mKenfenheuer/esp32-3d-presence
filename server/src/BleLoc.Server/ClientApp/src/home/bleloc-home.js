@@ -196,6 +196,15 @@ const STRINGS = {
     t_update_all: "Updates started for {count} node(s).",
     t_adopted: "{name} is adopted.",
     t_placed: "{name} is on the map.",
+    suggestion: "Suggested position",
+    suggestion_text: "{room}{floor}, about ±{acc} m.",
+    suggestion_basis_radio: "Worked out from {nodes} node(s) and {devices} device position(s).",
+    suggestion_basis_area: "Centre of the room of the Home Assistant area. The radio estimate follows once the node has heard enough.",
+    suggestion_basis_both: "Worked out from {nodes} node(s) and {devices} device position(s), pulled towards the Home Assistant area.",
+    suggestion_none: "No suggestion yet. The server listens to what this node hears and suggests a position after a few minutes. It gets there faster if the node's device has an area in Home Assistant.",
+    suggestion_floor_unsure: "The floor is not certain yet ({pct} %).",
+    accept_suggestion: "Use suggestion",
+    t_suggestion: "{name} is on the map at the suggested position.",
     t_unplaced: "{name} is off the map.",
     t_saved: "Position saved.",
     t_error: "Failed: {error}",
@@ -380,6 +389,15 @@ const STRINGS = {
     t_update_all: "Updates für {count} Knoten gestartet.",
     t_adopted: "{name} ist übernommen.",
     t_placed: "{name} ist auf der Karte.",
+    suggestion: "Vorgeschlagene Position",
+    suggestion_text: "{room}{floor}, etwa ±{acc} m.",
+    suggestion_basis_radio: "Berechnet aus {nodes} Knoten und {devices} Gerätepositionen.",
+    suggestion_basis_area: "Raummitte des Home-Assistant-Bereichs. Die Funkschätzung folgt, sobald der Knoten genug gehört hat.",
+    suggestion_basis_both: "Berechnet aus {nodes} Knoten und {devices} Gerätepositionen, in Richtung des Home-Assistant-Bereichs gewichtet.",
+    suggestion_none: "Noch kein Vorschlag. Der Server wertet aus, was dieser Knoten hört, und schlägt nach einigen Minuten eine Position vor. Schneller geht es, wenn das Gerät des Knotens in Home Assistant einen Bereich hat.",
+    suggestion_floor_unsure: "Das Geschoss ist noch unsicher ({pct} %).",
+    accept_suggestion: "Vorschlag übernehmen",
+    t_suggestion: "{name} steht an der vorgeschlagenen Position.",
     t_unplaced: "{name} ist von der Karte genommen.",
     t_saved: "Position gespeichert.",
     t_error: "Fehlgeschlagen: {error}",
@@ -505,6 +523,7 @@ class BleLocPanel extends HTMLElement {
       // Every 5 s while the trackers are on screen, else every 30 s for the alert card.
       const watching = this._sideTab === "trackers" || this._selected?.kind === "tracker";
       if (watching || ++this._trackerTick % 6 === 0) this._refreshTrackers();
+      if (this._trackerTick % 3 === 0) this._refreshPlacement();
     }, 5000);
     if (this._hass && this._data && !this._unsub) this._subscribe();
   }
@@ -793,6 +812,22 @@ class BleLocPanel extends HTMLElement {
 
   _liveNode(id) {
     return (this._data?.state?.nodes ?? []).find((n) => n.id === id) ?? null;
+  }
+
+  _suggestion(id) {
+    return (this._data?.placement ?? []).find((p) => p.node_id === id) ?? null;
+  }
+
+  async _refreshPlacement() {
+    if (!this._data || !this._nodes().some((n) => !n.floor_id)) return;
+    try {
+      const list = await this._hass.callWS({ type: "bleloc/placement", entry_id: this._entryId });
+      const before = JSON.stringify(this._data.placement ?? []);
+      this._data.placement = list ?? [];
+      if (JSON.stringify(this._data.placement) !== before) this._render("map", "details", "issues");
+    } catch {
+      /* older server or offline: keep the last suggestions */
+    }
   }
 
   _nodes() {
@@ -1231,7 +1266,8 @@ class BleLocPanel extends HTMLElement {
     let html = "";
     if (this._placing) {
       const name = this._nodes().find((n) => n.id === this._placing)?.name ?? this._placing;
-      html = this._banner("edit", I.mdiCrosshairsGps, t("place_hint", { name }), `<button class="text-button" data-a="cancel-place">${esc(t("cancel"))}</button>`);
+      const accept = this._suggestion(this._placing) ? `<button class="text-button" data-a="accept-suggestion" data-v="${esc(this._placing)}">${esc(t("accept_suggestion"))}</button>` : "";
+      html = this._banner("edit", I.mdiCrosshairsGps, t("place_hint", { name }), `${accept}<button class="text-button" data-a="cancel-place">${esc(t("cancel"))}</button>`);
     } else if (this._edit) {
       html = this._banner("edit", I.mdiPencilOutline, t("edit_hint"), `<button class="text-button" data-a="edit">${esc(t("done"))}</button>`);
     } else {
@@ -1518,6 +1554,25 @@ class BleLocPanel extends HTMLElement {
         ${d.room_name ? `<text class="sublabel" x="${cx}" y="${cy + 45}">${esc(d.room_name)}</text>` : ""}
       </g>`);
     }
+    if (this._isAdmin) {
+      for (const n of this._nodes()) {
+        const p = !n.floor_id ? this._suggestion(n.id) : null;
+        if (!p || p.floor_id !== floor.id) continue;
+        if (this._placing && this._placing !== n.id) continue;
+        const [cx, cy] = this._toScreen(p.x, p.y);
+        const r = Math.max(22, p.accuracy * this._view.k);
+        const selected = sel?.kind === "node" && sel.id === n.id;
+        parts.push(`<g class="node suggested" data-node="${esc(n.id)}" data-ghost="1" role="button" tabindex="0" aria-label="${esc(`${n.name} · ${this._t("suggestion")}`)}">
+          <title>${esc(n.name)}\n${esc(this._t("suggestion"))}</title>
+          <circle class="m-suggest" cx="${cx}" cy="${cy}" r="${r}"></circle>
+          ${selected ? `<circle class="selection" cx="${cx}" cy="${cy}" r="26"></circle>` : ""}
+          <circle class="disc" cx="${cx}" cy="${cy}" r="20" stroke="var(--bl-node-color)"></circle>
+          <path class="icon" d="${I.mdiAccessPoint}" transform="translate(${cx - 12},${cy - 12})" fill="var(--primary-text-color)"></path>
+          <text class="label" x="${cx}" y="${cy + 34}">${esc(n.name)}</text>
+          <text class="sublabel" x="${cx}" y="${cy + 47}">${esc(this._t("suggestion"))}</text>
+        </g>`);
+      }
+    }
     for (const n of this._nodes()) {
       if (n.floor_id !== floor.id || n.x == null || n.y == null) continue;
       const [cx, cy] = this._toScreen(n.x, n.y);
@@ -1595,6 +1650,30 @@ class BleLocPanel extends HTMLElement {
     }`;
   }
 
+  _suggestionBlock(n) {
+    const t = (k, p) => this._t(k, p);
+    if (n.floor_id || !this._isAdmin || !this._floors().length) return "";
+    const p = this._suggestion(n.id);
+    if (!p) return `<h3>${esc(t("suggestion"))}</h3><p class="hint">${esc(t("suggestion_none"))}</p>`;
+    const floorName = this._floor(p.floor_id)?.name ?? p.floor_name;
+    const text = t("suggestion_text", {
+      room: p.room_name ?? "",
+      floor: p.room_name ? ` · ${floorName}` : floorName,
+      acc: this._fmt(p.accuracy),
+    });
+    const basis = p.basis === "area"
+      ? t("suggestion_basis_area")
+      : t(p.basis === "radio+area" ? "suggestion_basis_both" : "suggestion_basis_radio", { nodes: p.nodes, devices: p.devices });
+    const unsure = p.basis !== "area" && p.floor_share < 0.8 ? ` ${t("suggestion_floor_unsure", { pct: Math.round(p.floor_share * 100) })}` : "";
+    return `<h3>${esc(t("suggestion"))}</h3>
+      <p class="suggestion">${text}</p>
+      <p class="hint">${basis}${unsure}</p>
+      <div class="actions">
+        <button class="action primary" data-a="accept-suggestion" data-v="${esc(n.id)}" ${this._busy ? "disabled" : ""}>${icon(I.mdiMapMarkerCheck)}${esc(t("accept_suggestion"))}</button>
+        <button class="action" data-a="show-suggestion" data-v="${esc(n.id)}">${icon(I.mdiCrosshairsGps)}${esc(t("show_on_map"))}</button>
+      </div>`;
+  }
+
   _nodeDetails(id) {
     const t = (k, p) => this._t(k, p);
     const n = this._nodes().find((x) => x.id === id);
@@ -1616,6 +1695,7 @@ class BleLocPanel extends HTMLElement {
       const f = this._form;
       const floors = this._floors();
       body = `
+        ${this._suggestionBlock(n)}
         <form class="form" data-submit="save-position">
           <label>${esc(t("f_floor"))}
             <select name="floor_id">
@@ -1646,6 +1726,7 @@ class BleLocPanel extends HTMLElement {
         </div>
         ${n.ota_status && !n.ota_status.startsWith("downloading") ? `<div class="message error">${t("ota_failed", { reason: n.ota_status })}</div>` : ""}
         ${this._status()}
+        ${this._suggestionBlock(n)}
         ${this._table(t("general"), [
           [t("f_status"), n.online ? t("online") : t("offline")],
           [t("f_room"), room],
@@ -2294,6 +2375,18 @@ class BleLocPanel extends HTMLElement {
         if (node) this._select("node", node.id);
         break;
       }
+      case "accept-suggestion":
+        await this._acceptSuggestion(el.dataset.v);
+        break;
+      case "show-suggestion": {
+        const p = this._suggestion(el.dataset.v);
+        if (!p) break;
+        this._setFloor(p.floor_id);
+        this._needsFit = false;
+        if (this._narrow) this._select(null);
+        requestAnimationFrame(() => this._centerOn(p.x, p.y));
+        break;
+      }
       case "show-on-map":
         this._centerSelected();
         if (this._narrow) this._select(null);
@@ -2478,6 +2571,19 @@ class BleLocPanel extends HTMLElement {
     }
   }
 
+  async _acceptSuggestion(id) {
+    const p = this._suggestion(id);
+    if (!p) return;
+    const geo = this._geoNode(id);
+    if (this._placing === id) this._cancelPlace();
+    const ok = await this._savePosition(id, p.floor_id, p.x, p.y, geo?.z ?? DEFAULT_Z);
+    if (!ok) return;
+    this._data.placement = (this._data.placement ?? []).filter((x) => x.node_id !== id);
+    this._toast(this._t("t_suggestion", { name: this._nodeName(id) }));
+    this._setFloor(p.floor_id);
+    this._render("map", "sidebar", "issues", "details");
+  }
+
   async _placeAt(id, x, y) {
     const floor = this._floor();
     if (!floor) return;
@@ -2502,6 +2608,7 @@ class BleLocPanel extends HTMLElement {
     if (e.button !== undefined && e.button !== 0 && e.pointerType === "mouse") return;
     const path = e.composedPath();
     const nodeEl = path.find((el) => el instanceof Element && el.hasAttribute?.("data-node"));
+    const ghost = nodeEl?.hasAttribute("data-ghost") ?? false;
     const deviceEl = path.find((el) => el instanceof Element && el.hasAttribute?.("data-device"));
     this.$map.setPointerCapture(e.pointerId);
     this._pointers.set(e.pointerId, { x: e.clientX, y: e.clientY });
@@ -2516,7 +2623,7 @@ class BleLocPanel extends HTMLElement {
         moved: false,
       };
       this._drag = null;
-      if (this._down.node && this._edit && this._isAdmin && !this._placing) {
+      if (this._down.node && !ghost && this._edit && this._isAdmin && !this._placing) {
         const geo = this._geoNode(this._down.node);
         if (geo) this._drag = { kind: "node", id: geo.id, moved: false, start: { x: geo.x, y: geo.y } };
       }

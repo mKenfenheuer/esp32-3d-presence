@@ -29,6 +29,8 @@ The web UI reaches the same routes under `/ui/api/...` with its login cookie or 
 | POST | `/api/v1/nodes/{id}/identify?seconds=10` | `{"ok": true, "seconds": 10}` |
 | POST | `/api/v1/nodes/{id}/update` | HTTP 202 `{"ok": true, "version": "0.2.3"}` |
 | PUT | `/api/v1/nodes/{id}/position` | `{"ok": true}` |
+| GET | `/api/v1/placement` | `PlacementSuggestion[]` |
+| POST | `/api/v1/nodes/{id}/placement` | `{"ok": true}` |
 | GET | `/api/v1/site` | `Site` |
 | GET | `/api/v1/plans/{floorId}` | plan image of the floor |
 | GET | `/api/v1/discovered` | `DiscoveredNode[]` |
@@ -83,6 +85,12 @@ An invalid id or name gets HTTP 400 with `{"error": "..."}`. API keys have no sc
 
 `PUT /api/v1/nodes/{id}/position` with `{"floor_id": "eg", "x": 1.0, "y": 2.0, "z": 1.2}` places or moves a node; `{"floor_id": null}` takes it off the plan. `z` is the mounting height above the floor, 0 to 10 m. The plan image of a floor comes from `GET /api/v1/plans/{floorId}`.
 
+### Position suggestions for new nodes
+
+For every enabled node without a position the server estimates where it hangs. It uses what the node hears (beacons of placed nodes, devices whose position the engine knows to 2.5 m), what placed nodes hear of the node's own beacon, and the Home Assistant area of the node's device (see below). A grid search over all floors fits the path loss and wall model of the engine; the unknown receive offset of the new node is solved along. The suggestions update every 15 s.
+
+`GET /api/v1/placement` returns `[{"node_id", "floor_id", "floor_name", "x", "y", "room_id", "room_name", "accuracy", "floor_share", "nodes", "devices", "basis", "ha_area_id", "updated_at"}]`. `accuracy` is the spread in metres, `floor_share` the share of the estimate on the chosen floor (0 to 1), `nodes` and `devices` count what the estimate rests on. `basis` is `radio`, `radio+area` or `area` (room centre only, before the node heard enough). `POST /api/v1/nodes/{id}/placement` puts the node at its suggestion and keeps its height; without a suggestion it answers HTTP 404. Nothing moves on its own: the user confirms the suggestion.
+
 ### Nodes waiting for adoption
 
 Nodes without a key announce `_bleloc-node._tcp` over mDNS. `GET /api/v1/discovered` lists the ones the server has seen in the last 3 minutes: `{"id", "address", "port", "board", "firmware", "name", "last_seen"}`. `POST /api/v1/discovered/adopt` with `{"host": "10.0.0.7", "port": 80, "name": "Flur", "admin": "…"}` adopts a node over its HTTP API: the server creates the key and sends it to the node together with its own address. `host` can also be a host name such as `bleloc-57926c.local`; `admin` is needed only if the node has an admin password. Failures answer HTTP 409 with `{"error": "..."}`.
@@ -101,7 +109,7 @@ A `SetupCandidate` is a device the nodes received in the last 45 s that BLE-Loc 
 
 ### Floors and areas of Home Assistant
 
-The integration sends `PUT /api/v1/ha/registry` with `{"floors": [{"floor_id", "name", "level", "icon"}], "areas": [{"area_id", "name", "floor_id", "icon"}]}` at setup, after each reconnect and two seconds after a floor or area changes in Home Assistant. The server keeps the lists in `ha-registry.json` in its data folder and offers them as selects for the HA floor of a floor and the HA area of a room. Without a registry the web UI shows text fields.
+The integration sends `PUT /api/v1/ha/registry` with `{"floors": [{"floor_id", "name", "level", "icon"}], "areas": [{"area_id", "name", "floor_id", "icon"}], "node_areas": {"<node id>": "<area id>"}}` at setup, after each reconnect, when a new node appears and two seconds after a floor, an area or the area of a device changes in Home Assistant. `node_areas` holds the area of each node's device: the BLE-Loc node device, else a device with the node's MAC address (the ESPHome device of an ESPHome node). The server keeps the lists in `ha-registry.json` in its data folder and offers them as selects for the HA floor of a floor and the HA area of a room. Without a registry the web UI shows text fields.
 
 ### Floor plans from Digital Twin
 

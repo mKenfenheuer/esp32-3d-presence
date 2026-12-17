@@ -8,6 +8,7 @@ import socket
 from typing import Any
 from unittest.mock import AsyncMock, patch
 
+import aiohttp
 import pytest
 
 from homeassistant.config_entries import SOURCE_IGNORE, SOURCE_ZEROCONF
@@ -17,6 +18,7 @@ from homeassistant.data_entry_flow import FlowResultType
 from homeassistant.helpers.service_info.zeroconf import ZeroconfServiceInfo
 from pytest_homeassistant_custom_component.common import MockConfigEntry
 
+from custom_components.bleloc import api
 from custom_components.bleloc.config_flow import _is_loopback
 
 from .conftest import API_KEY, DOMAIN, FakeBleLocServer, FakeNode
@@ -363,3 +365,21 @@ async def test_server_refuses_connected_node(
     assert result["reason"] == "already_adopted"
     assert fake_node.requests == []
     assert "node_admin_password" not in entry.data
+
+
+async def test_adoption_retries_a_lost_request_body(fake_node: FakeNode) -> None:
+    """A plain 400 of the node's web server is sent again; the node's own 400 is not."""
+    async with aiohttp.ClientSession() as session:
+        with patch.object(api, "ADOPT_RETRY_DELAY", 0):
+            fake_node.bare_400 = 1
+            await api.async_send_node_adoption(
+                session, fake_node.host, fake_node.port, {"key": "k"}
+            )
+            assert fake_node.requests == [{"key": "k"}]
+
+            fake_node.status, fake_node.error = 400, "bad key"
+            with pytest.raises(api.NodeError, match="bad key"):
+                await api.async_send_node_adoption(
+                    session, fake_node.host, fake_node.port, {"key": "k"}
+                )
+            assert len(fake_node.requests) == 2

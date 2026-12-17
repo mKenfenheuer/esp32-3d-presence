@@ -1,5 +1,14 @@
 # Changelog
 
+## 0.7.0
+
+- Position suggestions for new nodes: for a node that is not on the map, the server works out where it hangs from the beacons of the placed nodes, from the devices whose position it already knows and from what the placed nodes hear of the new node. ESPHome nodes, which only listen, get a suggestion from the devices alone. The map shows it as a dashed marker with its spread; *Vorschlag übernehmen* in the node's details or while placing puts the node there. In the demo house the suggestions land 0.5 to 0.6 m from the real position.
+- The Home Assistant area of a node's device feeds into the suggestion: the BLE-Loc node device or, for ESPHome nodes, the ESPHome device with the same MAC address. With an area and no radio data yet, the suggestion is the centre of the room with that area.
+- New API endpoints `GET /api/v1/placement` and `POST /api/v1/nodes/{id}/placement`; `PUT /api/v1/ha/registry` takes `node_areas`.
+- Home Assistant keeps the device of a node current: name, model and firmware follow the server without a restart, for example after a node moved from the BLE-Loc firmware to ESPHome. The device info no longer uses the deprecated key assignment.
+- The adoption from Home Assistant sends the request again when the node's web server answers a bare HTTP 400. That happens on weak Wi-Fi right after a node joined and showed up as "Der Knoten hat die Übernahme nicht angenommen: HTTP 400".
+- No new node firmware; the nodes stay on 0.4.0.
+
 ## 0.6.0
 
 - ESPHome component: an ESP32 that already runs ESPHome becomes a BLE-Loc node with `bleloc:` in its YAML, next to its other tasks and next to the Bluetooth proxy. It reports what `esp32_ble_tracker` receives over the same signed protocol as the BLE-Loc firmware and locates phones with a known IRK, iBeacons, Find My devices and trackers. Adopt it like a node in the web UI or in Home Assistant; a fixed key in the YAML also works. Instructions in `esphome/README.md`.

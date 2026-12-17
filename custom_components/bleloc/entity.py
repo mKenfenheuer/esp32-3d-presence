@@ -6,11 +6,7 @@ from collections.abc import Callable, Iterable
 from typing import Any
 
 from homeassistant.core import HomeAssistant, callback
-from homeassistant.helpers.device_registry import (
-    CONNECTION_NETWORK_MAC,
-    DeviceInfo,
-    format_mac,
-)
+from homeassistant.helpers.device_registry import DeviceInfo
 from homeassistant.helpers.dispatcher import async_dispatcher_connect
 from homeassistant.helpers.entity import Entity
 from homeassistant.helpers.entity_platform import AddConfigEntryEntitiesCallback
@@ -25,6 +21,7 @@ from .const import (
     signal_removed,
     signal_update,
 )
+from .devinfo import node_device_fields
 from .hub import BleLocHub
 
 _MODELS = {KIND_DEVICE: "Tracked device", KIND_ROOM: "Room", KIND_NODE: "Node"}
@@ -57,32 +54,23 @@ class BleLocEntity(Entity):
 
     def _build_device_info(self) -> DeviceInfo:
         data = self.data
-        info = DeviceInfo(
-            identifiers={
+        fields: dict[str, Any] = {
+            "identifiers": {
                 (DOMAIN, f"{self.hub.server_id}_{self.kind}_{self.object_id}")
             },
-            name=data.get("name") or self.object_id,
-            manufacturer="BLE-Loc",
-            model=_MODELS[self.kind],
-        )
+            "name": data.get("name") or self.object_id,
+            "manufacturer": "BLE-Loc",
+            "model": _MODELS[self.kind],
+        }
         if self.hub.server_device_id is not None:
-            info["via_device_id"] = self.hub.server_device_id
+            fields["via_device_id"] = self.hub.server_device_id
         # No suggested_area: Home Assistant would prefix the entity ids with the
         # area name ("kuche_kuche_occupied"). Rooms get their area assigned by
         # the hub once the device exists (see BleLocHub.async_assign_room_areas).
         if self.kind == KIND_NODE:
-            info["sw_version"] = data.get("firmware")
-            info["serial_number"] = self.object_id
-            if str(data.get("board") or "").lower().startswith("esphome"):
-                # An ESPHome device with the bleloc component: its node id is the MAC
-                # address the ESPHome integration registers for the same hardware.
-                info["model"] = "ESPHome node"
-                if data.get("firmware"):
-                    info["sw_version"] = f"ESPHome {data['firmware']}"
-                info["connections"] = {
-                    (CONNECTION_NETWORK_MAC, format_mac(self.object_id))
-                }
-        return info
+            fields.update(node_device_fields(self.object_id, data))
+        # Complete at construction: assigning keys afterwards is deprecated.
+        return DeviceInfo(**fields)
 
     async def async_added_to_hass(self) -> None:
         """Subscribe to object and connection updates."""

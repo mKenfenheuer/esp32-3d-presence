@@ -356,6 +356,7 @@ class FakeNode:
         self.requests: list[dict[str, str]] = []
         self.status = 200
         self.error = ""
+        self.bare_400 = 0  # answers with a plain 400, like an httpd that lost the body
         app = web.Application()
         app.router.add_post("/api/adopt", self._adopt)
         self.server = TestServer(app, host="127.0.0.1")
@@ -370,6 +371,9 @@ class FakeNode:
         return self.server.port
 
     async def _adopt(self, request: web.Request) -> web.Response:
+        if self.bare_400:
+            self.bare_400 -= 1
+            return web.Response(status=400, text="Bad Request")
         if request.content_type != "application/x-www-form-urlencoded":
             return web.json_response({"ok": False, "error": "form"}, status=400)
         self.requests.append(dict(await request.post()))

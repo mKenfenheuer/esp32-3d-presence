@@ -34,8 +34,19 @@ from .const import (
     signal_trackers,
     signal_update,
 )
+from .devinfo import node_device_fields
 
 _LOGGER = logging.getLogger(__name__)
+
+
+@callback
+def _area_changed(event_data: Any) -> bool:
+    """Device registry events that may change the area of a node's device."""
+    action = event_data.get("action")
+    if action == "create":
+        return True
+    return action == "update" and "area_id" in (event_data.get("changes") or {})
+
 
 _SNAPSHOT_KEYS = {KIND_DEVICE: "devices", KIND_ROOM: "rooms", KIND_NODE: "nodes"}
 
@@ -107,7 +118,33 @@ class BleLocHub:
             {"area_id": a.id, "name": a.name, "floor_id": a.floor_id, "icon": a.icon}
             for a in ar.async_get(self.hass).async_list_areas()
         ]
-        return {"floors": floors, "areas": areas}
+        return {"floors": floors, "areas": areas, "node_areas": self._node_areas()}
+
+    def _node_areas(self) -> dict[str, str]:
+        """Area of each node's device: the BLE-Loc device, else a device with its MAC (ESPHome).
+
+        The server uses it as a hint where a node hangs that is not on the plan yet.
+        """
+        dev_reg = dr.async_get(self.hass)
+        by_mac: dict[str, str] = {}
+        for device in dev_reg.devices.values():
+            if device.area_id is None:
+                continue
+            for conn_type, value in device.connections:
+                if conn_type == dr.CONNECTION_NETWORK_MAC:
+                    by_mac.setdefault(dr.format_mac(value), device.area_id)
+        areas: dict[str, str] = {}
+        for node_id in self.objects[KIND_NODE]:
+            own = dev_reg.async_get_device_by_identifier(
+                (DOMAIN, f"{self.server_id}_{KIND_NODE}_{node_id}"),
+                self.entry.entry_id,
+            )
+            area_id = own.area_id if own is not None else None
+            if area_id is None:
+                area_id = by_mac.get(dr.format_mac(node_id))
+            if area_id is not None:
+                areas[node_id] = area_id
+        return areas
 
     async def async_push_registry(self) -> None:
         """Send the floor and area registry to the server; older servers ignore it."""
@@ -126,6 +163,11 @@ class BleLocHub:
         self._unsub_registry = [
             self.hass.bus.async_listen(ar.EVENT_AREA_REGISTRY_UPDATED, self._registry_changed),
             self.hass.bus.async_listen(fr.EVENT_FLOOR_REGISTRY_UPDATED, self._registry_changed),
+            self.hass.bus.async_listen(
+                dr.EVENT_DEVICE_REGISTRY_UPDATED,
+                self._registry_changed,
+                event_filter=_area_changed,
+            ),
         ]
         self._task = self.entry.async_create_background_task(
             self.hass, self._run(), name=f"bleloc websocket {self.entry.title}"
@@ -324,9 +366,13 @@ class BleLocHub:
         self.objects[kind][object_id] = data
         if kind == KIND_NODE and data.get("online"):
             self._abort_node_flows(object_id)
+        if kind == KIND_NODE and not is_new:
+            self._sync_node_device(object_id, data)
         entry_id = self.entry.entry_id
         if is_new:
             async_dispatcher_send(self.hass, signal_new(entry_id, kind), [object_id])
+            if kind == KIND_NODE:
+                self._registry_debouncer.async_schedule_call()
         async_dispatcher_send(self.hass, signal_update(entry_id, kind, object_id))
         # Device room names depend on rooms; refresh devices when a room is renamed.
         if kind == KIND_ROOM:
@@ -337,6 +383,34 @@ class BleLocHub:
                     async_dispatcher_send(
                         self.hass, signal_update(entry_id, KIND_DEVICE, device_id)
                     )
+
+    @callback
+    def _sync_node_device(self, node_id: str, data: dict[str, Any]) -> None:
+        """Keep name, model and firmware of an existing node device current.
+
+        Home Assistant takes device info only when an entity is added, so a node
+        that was renamed or moved from the BLE-Loc firmware to ESPHome kept its
+        old device data until the next restart.
+        """
+        dev_reg = dr.async_get(self.hass)
+        device = dev_reg.async_get_device_by_identifier(
+            (DOMAIN, f"{self.server_id}_{KIND_NODE}_{node_id}"), self.entry.entry_id
+        )
+        if device is None:
+            return
+        fields = node_device_fields(node_id, data)
+        changes: dict[str, Any] = {}
+        name = data.get("name") or node_id
+        if device.name != name:
+            changes["name"] = name
+        for key in ("model", "sw_version", "serial_number"):
+            if getattr(device, key) != fields[key]:
+                changes[key] = fields[key]
+        connections = fields.get("connections")
+        if connections and not connections <= device.connections:
+            changes["merge_connections"] = connections
+        if changes:
+            dev_reg.async_update_device(device.id, **changes)
 
     @callback
     def _abort_node_flows(self, node_id: str) -> None:
@@ -369,6 +443,7 @@ class BleLocHub:
                 for oid, node in new_objects.items():
                     if node.get("online"):
                         self._abort_node_flows(oid)
+                    self._sync_node_device(oid, node)
             if not notify:
                 continue
             added = [oid for oid in new_objects if oid not in old_ids]

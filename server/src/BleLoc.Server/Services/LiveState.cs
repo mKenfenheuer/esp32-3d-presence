@@ -52,6 +52,9 @@ public sealed class LiveState
     private readonly ConcurrentDictionary<string, RoomDto> _rooms = new();
     private readonly object _roomLock = new();
 
+    /// <summary>Latest engine estimate of a device, or null.</summary>
+    public DeviceEstimate? Estimate(string deviceId) => _estimates.TryGetValue(deviceId, out var e) ? e : null;
+
     public LiveState(SiteModelProvider site, SettingsService settings, NodeRuntime runtime, EngineClock clock, FirmwareService firmware)
     {
         _firmware = firmware;

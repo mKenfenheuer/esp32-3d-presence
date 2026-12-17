@@ -29,6 +29,8 @@ Home Assistant sends the key once over plain HTTP in the local network. Nodes th
 
 **ESPHome devices:** an ESP32 that already runs ESPHome becomes a node with the `bleloc` component, see [esphome/README.md](https://github.com/mKenfenheuer/esp32-3d-presence/blob/main/esphome/README.md). After the upload it appears as **BLE-Loc node XXXXXX** like a node with Wi-Fi; confirm it there or choose *Übernehmen* under **Knoten** in the web UI. ESPHome nodes only listen: pairing, tracker sounds and firmware updates stay with BLE-Loc firmware nodes.
 
+**Placing a new node:** a node that is not on the map yet gets a suggested position after a few minutes. The server works it out from what the node hears: the beacons of the placed nodes and the phones and other devices whose position it already knows. A dashed marker shows the suggestion on the map; *Vorschlag übernehmen* in the node's details puts the node there. If the node's device has an area in Home Assistant (the BLE-Loc node device or the ESPHome device), the suggestion starts in the room with that area and stays there unless the radio data clearly says otherwise. Check the position afterwards and drag the node if it hangs elsewhere; a wrong node position spoils the locations of all devices near it.
+
 **Without Home Assistant:** join the node's setup hotspot `BLE-Loc-XXXXXX` and enter Wi-Fi data, the key from **Knoten → Add** in the web UI and an admin password on its web page.
 
 ## Network

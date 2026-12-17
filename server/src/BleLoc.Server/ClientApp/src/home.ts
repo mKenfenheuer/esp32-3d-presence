@@ -56,14 +56,15 @@ async function callWS(msg: Msg): Promise<unknown> {
     case "bleloc/entries":
       return [{ entry_id: "local", title: "BLE-Loc", connected: true }];
     case "bleloc/state": {
-      const [site, state, discovered] = await Promise.all([
+      const [site, state, discovered, placement] = await Promise.all([
         api<{ floors?: Floor[] }>("GET", "site"),
         api("GET", "state"),
         api("GET", "discovered").catch(() => []),
+        api("GET", "placement").catch(() => []),
       ]);
       // Plan images load with the page's own login, relative to the app (ingress path included).
       for (const floor of site.floors ?? []) floor.plan_path = floor.plan?.url ? basePath() + floor.plan.url.replace(/^\//, "") : null;
-      return { entry_id: "local", title: "BLE-Loc", connected: true, is_admin: true, web_ui: null, site, state, discovered };
+      return { entry_id: "local", title: "BLE-Loc", connected: true, is_admin: true, web_ui: null, site, state, discovered, placement };
     }
     case "auth/sign_path":
       return { path: msg.path };
@@ -71,6 +72,8 @@ async function callWS(msg: Msg): Promise<unknown> {
       return api("GET", "discovered");
     case "bleloc/node/position":
       return api("PUT", `nodes/${id(msg.node_id)}/position`, { floor_id: msg.floor_id ?? null, x: msg.x ?? null, y: msg.y ?? null, z: msg.z ?? null });
+    case "bleloc/placement":
+      return api("GET", "placement");
     case "bleloc/node/identify":
       return api("POST", `nodes/${id(msg.node_id)}/identify?seconds=10`);
     case "bleloc/node/update":

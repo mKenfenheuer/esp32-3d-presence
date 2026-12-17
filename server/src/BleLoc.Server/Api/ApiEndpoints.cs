@@ -76,6 +76,8 @@ public static class ApiEndpoints
         api.MapPost("/nodes/{id}/identify", IdentifyNodeAsync);
         api.MapPost("/nodes/{id}/update", UpdateNodeAsync);
         api.MapPut("/nodes/{id}/position", SetNodePositionAsync);
+        api.MapGet("/placement", (NodePlacementService placement) => Json(placement.Suggestions));
+        api.MapPost("/nodes/{id}/placement", ApplyPlacementAsync);
         api.MapPatch("/devices/{id}", UpdateDeviceAsync);
         api.MapGet("/trackers", (TrackerService trackers) => Json(trackers.List()));
         api.MapGet("/trackers/{id}", (string id, TrackerService trackers) => trackers.Get(id) is { } t ? Json(t) : Results.NotFound());
@@ -188,6 +190,13 @@ public static class ApiEndpoints
         await db.SaveChangesAsync(ct);
         site.Invalidate();
         return Json(new { ok = true });
+    }
+
+    /// <summary>Puts a node where the placement suggestion says; its height stays.</summary>
+    private static async Task<IResult> ApplyPlacementAsync(string id, NodePlacementService placement, AppDbContext db, SiteModelProvider site, CancellationToken ct)
+    {
+        if (placement.For(id) is not { } s) return Error("No placement suggestion for this node yet.", StatusCodes.Status404NotFound);
+        return await SetNodePositionAsync(id, new PositionBody(s.FloorId, s.X, s.Y, null), db, site, ct);
     }
 
     /// <summary>Renames a device or changes its icon (mdi:…); other fields stay.</summary>

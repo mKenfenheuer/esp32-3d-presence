@@ -197,6 +197,10 @@ class BleLocClient:
             raise BleLocConnectionError(str(err) or type(err).__name__) from err
 
 
+ADOPT_ATTEMPTS = 3
+ADOPT_RETRY_DELAY = 1.5
+
+
 async def async_send_node_adoption(
     session: aiohttp.ClientSession,
     host: str,
@@ -208,20 +212,29 @@ async def async_send_node_adoption(
     The node answers 200 and restarts, 400 for invalid input and 403 once adopted.
     """
     url = URL.build(scheme="http", host=host, port=port, path="/api/adopt")
-    try:
-        async with asyncio.timeout(REQUEST_TIMEOUT):
-            async with session.post(url, data=data) as resp:
-                if resp.status == 200:
-                    return
-                try:
-                    body = await resp.json(content_type=None)
-                    message = (
-                        str(body.get("error") or "") if isinstance(body, dict) else ""
-                    )
-                except ValueError:
-                    message = ""
-                if resp.status == 403:
-                    raise NodeAlreadyAdoptedError(message or "already adopted")
-                raise NodeError(message or f"HTTP {resp.status}")
-    except (aiohttp.ClientError, TimeoutError) as err:
-        raise NodeUnreachableError(str(err) or type(err).__name__) from err
+    for attempt in range(ADOPT_ATTEMPTS):
+        try:
+            async with asyncio.timeout(REQUEST_TIMEOUT):
+                async with session.post(url, data=data) as resp:
+                    if resp.status == 200:
+                        return
+                    try:
+                        body = await resp.json(content_type=None)
+                        message = (
+                            str(body.get("error") or "")
+                            if isinstance(body, dict)
+                            else ""
+                        )
+                    except ValueError:
+                        message = ""
+                    if resp.status == 403:
+                        raise NodeAlreadyAdoptedError(message or "already adopted")
+                    # A 400 without the node's JSON error comes from the web server
+                    # itself: it lost the request body, common on weak Wi-Fi right
+                    # after the node joined. The node applied nothing; send again.
+                    if resp.status == 400 and not message and attempt + 1 < ADOPT_ATTEMPTS:
+                        await asyncio.sleep(ADOPT_RETRY_DELAY)
+                        continue
+                    raise NodeError(message or f"HTTP {resp.status}")
+        except (aiohttp.ClientError, TimeoutError) as err:
+            raise NodeUnreachableError(str(err) or type(err).__name__) from err

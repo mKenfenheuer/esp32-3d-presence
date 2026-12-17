@@ -271,6 +271,11 @@ section { border-bottom: 1px solid var(--divider-color); }
 .label { font-size: 11px; font-weight: 500; fill: var(--primary-text-color); }
 .sublabel { font-size: 10px; fill: var(--secondary-text-color); }
 .dim { opacity: .18; }
+.suggested .disc { stroke-dasharray: 5 4; fill: color-mix(in srgb, var(--card-background-color, #fff) 80%, transparent); }
+.suggested .icon { opacity: .6; }
+.m-suggest { fill: color-mix(in srgb, var(--bl-node-color) 10%, transparent); stroke: color-mix(in srgb, var(--bl-node-color) 55%, transparent);
+  stroke-width: 1.5px; stroke-dasharray: 4 4; }
+.suggestion { margin: 4px 0; font-size: 14px; color: var(--primary-text-color); }
 
 /* ------------------------------------------------------------ details pane */
 .details header { display: flex; gap: 12px; padding: 16px 8px 8px 16px; align-items: flex-start; flex: none; }

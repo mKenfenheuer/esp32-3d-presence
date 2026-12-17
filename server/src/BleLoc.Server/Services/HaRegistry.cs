@@ -7,7 +7,8 @@ namespace BleLoc.Server.Services;
 
 public sealed record HaFloor(string FloorId, string Name, int? Level = null, string? Icon = null);
 public sealed record HaArea(string AreaId, string Name, string? FloorId = null, string? Icon = null);
-public sealed record HaRegistryUpdate(IReadOnlyList<HaFloor>? Floors, IReadOnlyList<HaArea>? Areas);
+/// <param name="NodeAreas">Node id → area id of the node's device in Home Assistant (BLE-Loc or ESPHome device).</param>
+public sealed record HaRegistryUpdate(IReadOnlyList<HaFloor>? Floors, IReadOnlyList<HaArea>? Areas, IReadOnlyDictionary<string, string>? NodeAreas = null);
 
 /// <summary>
 /// Floors and areas of Home Assistant, pushed by the BLE-Loc integration. The web UI
@@ -31,6 +32,7 @@ public sealed class HaRegistry
             {
                 Floors = s.Floors ?? [];
                 Areas = s.Areas ?? [];
+                NodeAreas = s.NodeAreas ?? new Dictionary<string, string>();
                 UpdatedAt = s.UpdatedAt;
             }
         }
@@ -40,10 +42,12 @@ public sealed class HaRegistry
         }
     }
 
-    private sealed record Stored(IReadOnlyList<HaFloor>? Floors, IReadOnlyList<HaArea>? Areas, DateTime? UpdatedAt);
+    private sealed record Stored(IReadOnlyList<HaFloor>? Floors, IReadOnlyList<HaArea>? Areas, DateTime? UpdatedAt, IReadOnlyDictionary<string, string>? NodeAreas = null);
 
     public IReadOnlyList<HaFloor> Floors { get; private set; } = [];
     public IReadOnlyList<HaArea> Areas { get; private set; } = [];
+    /// <summary>Area of each node's device in Home Assistant; hints where a new node hangs.</summary>
+    public IReadOnlyDictionary<string, string> NodeAreas { get; private set; } = new Dictionary<string, string>();
     public DateTime? UpdatedAt { get; private set; }
 
     /// <summary>True once Home Assistant sent its registry at least once.</summary>
@@ -60,11 +64,14 @@ public sealed class HaRegistry
                 .OrderBy(f => f.Level ?? int.MaxValue).ThenBy(f => f.Name, StringComparer.CurrentCultureIgnoreCase).ToList();
             Areas = (update.Areas ?? []).Where(a => !string.IsNullOrWhiteSpace(a.AreaId))
                 .OrderBy(a => a.Name, StringComparer.CurrentCultureIgnoreCase).ToList();
+            NodeAreas = (update.NodeAreas ?? new Dictionary<string, string>())
+                .Where(kv => !string.IsNullOrWhiteSpace(kv.Key) && !string.IsNullOrWhiteSpace(kv.Value))
+                .ToDictionary(kv => kv.Key.ToLowerInvariant(), kv => kv.Value);
             UpdatedAt = DateTime.UtcNow;
             try
             {
                 Directory.CreateDirectory(Path.GetDirectoryName(Path.GetFullPath(_path))!);
-                File.WriteAllText(_path, JsonSerializer.Serialize(new Stored(Floors, Areas, UpdatedAt), Json));
+                File.WriteAllText(_path, JsonSerializer.Serialize(new Stored(Floors, Areas, UpdatedAt, NodeAreas), Json));
             }
             catch (IOException ex)
             {
