@@ -1,5 +1,15 @@
 # Changelog
 
+## 0.4.0
+
+- Tracker section: BLE-Loc recognises AirTags and other Find My accessories, Google "Find Hub" trackers, Samsung SmartTags, Tile and trackers that follow the DULT standard of Apple and Google. The Home Assistant page has a third tab *Tracker*, the web UI a *Tracker* page. Both show whether a tracker is near its owner or separated from it, which room it is in and how long it has been in the house. Your own registered tags are marked as such.
+- A foreign tracker without its owner that stays in the house longer than a set time raises a warning: a hint on the BLE-Loc page, the sensor *Fremde Tracker* and the event `bleloc_unknown_tracker` for automations. Set the time under *Einstellungen* (default 30 minutes, 0 switches it off).
+- *Ton abspielen* makes a separated tracker play its sound through the nearest node, the same function the unwanted-tracking alerts of iOS and Android offer. Trackers near their owner do not offer this to strangers. Needs node firmware 0.4.0.
+- When a tracker changes its address, BLE-Loc continues the tracker that vanished at the same node a moment before, so the time in the house keeps counting.
+- New API endpoints: `GET /api/v1/trackers`, `GET /api/v1/trackers/{id}`, `POST /api/v1/trackers/{id}/sound`.
+- Node firmware 0.4.0: tracker detection in the service data, the `TRACKER_SOUND` command and its status in the heartbeat. Update the nodes on the *Knoten* page.
+- The web UI inside Home Assistant no longer leaves an empty band above its header in the Companion app on iPhone. Between 1100 and 1280 pixels the header tabs show only their icons, so all of them fit.
+
 ## 0.3.4
 
 - *Knoten sendet Kopplungsanfrage* keeps trying when the device accepts no connection, for up to three minutes, instead of failing at the first attempt. A watch such as a Pebble accepts no other device while it is connected to a phone, and lets go only about a minute after the phone turned Bluetooth off. The waiting message says so and counts the attempts. The hints no longer send you to the watch's Bluetooth settings, which did not help.

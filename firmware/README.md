@@ -111,8 +111,11 @@ The node reports each advertisement once, without smoothing:
 | `irk:<id>` | private address resolved with an IRK from the server configuration |
 | `ibeacon:<uuid>-<major>-<minor>` | iBeacon, including the measured power as `tx_power` |
 | `findmy:<address>` | Apple Find My advertisement, with status byte and key fragment |
+| `fmdn:<address>`, `smarttag:<address>`, `tile:<address>`, `dult:<address>` | Google Find Hub, Samsung SmartTag, Tile or other DULT tracker with a private address, always reported |
 | `mac:<address>` | public or static random address |
 | `rpa:<address>` | unresolved private address, only if the server enables it |
+
+For location trackers the node also reports the network, whether the tracker is away from its owner, and its address, whatever the id (see "Location trackers" in [docs/protocol.md](../docs/protocol.md)). On the server's `TRACKER_SOUND` command the node connects to the tracker and makes it play its sound; the result appears in the next heartbeat.
 
 Measurements are sent after at most `flush_interval_ms` (default 50 ms), or earlier when a frame reaches 32 entries or 1200 bytes. A heartbeat follows every `heartbeat_interval_s` (default 10 s). The server controls these values and the IRK list through the `CONFIG` message; the node stores the last configuration in NVS.
 
@@ -124,7 +127,7 @@ The protocol core in [lib/bleloc_core](lib/bleloc_core) has no ESP-IDF dependenc
 pio test -e native
 ```
 
-The tests cover SHA-256, Improv packet framing, PBKDF2-HMAC-SHA256 (RFC 7914 vectors), form, cookie and host parsing of the web UI, HMAC-SHA256 (RFC 4231) and AES-128 (FIPS 197), the address resolution function `ah` with the Bluetooth specification sample, the frame and config hash test vectors from [docs/protocol.md](../docs/protocol.md), device id derivation for iBeacon, Find My, public, static and private addresses, the retry schedule, replay protection and the size limits of a `MEASUREMENTS` frame. The host build uses a portable crypto implementation ([crypto_portable.cpp](lib/bleloc_core/src/crypto_portable.cpp)); the firmware uses mbedtls with hardware acceleration ([crypto_mbedtls.cpp](src/crypto_mbedtls.cpp)).
+The tests cover SHA-256, Improv packet framing, PBKDF2-HMAC-SHA256 (RFC 7914 vectors), form, cookie and host parsing of the web UI, HMAC-SHA256 (RFC 4231) and AES-128 (FIPS 197), the address resolution function `ah` with the Bluetooth specification sample, the frame and config hash test vectors from [docs/protocol.md](../docs/protocol.md), device id derivation for iBeacon, Find My, location trackers, public, static and private addresses, the retry schedule, replay protection and the size limits of a `MEASUREMENTS` frame. The host build uses a portable crypto implementation ([crypto_portable.cpp](lib/bleloc_core/src/crypto_portable.cpp)); the firmware uses mbedtls with hardware acceleration ([crypto_mbedtls.cpp](src/crypto_mbedtls.cpp)).
 
 ### Web UI self-test on a node
 

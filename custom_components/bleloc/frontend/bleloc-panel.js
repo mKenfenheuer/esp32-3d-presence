@@ -29,6 +29,52 @@ const STRINGS = {
     no_floors: "There is no floor yet. Create floors and rooms in the BLE-Loc web UI.",
     tab_devices: "Devices",
     tab_nodes: "Nodes",
+    tab_trackers: "Trackers",
+    sec_tr_alert: "Foreign trackers staying here",
+    sec_tr_separated: "Away from their owner",
+    sec_tr_owner: "With their owner",
+    sec_tr_known: "Own trackers",
+    sec_tr_gone: "Seen earlier",
+    trackers_hint: "Trackers such as AirTags report to their network. A tracker away from its owner keeps its address for up to a day and can play a sound; near its owner it changes the address every 15 minutes.",
+    trackers_none: "No trackers received yet.",
+    trackers_old: "The tracker list needs BLE-Loc server 0.4.0.",
+    tr_airtag: "AirTag",
+    tr_findmy_accessory: "Find My accessory",
+    tr_airpods: "AirPods",
+    tr_apple_device: "Apple device (Find My)",
+    tr_findhub: "Find Hub tracker",
+    tr_smarttag: "Galaxy SmartTag",
+    tr_tile: "Tile",
+    tr_dult: "Tracker",
+    tr_dult_apple: "Tracker (Apple network)",
+    tr_dult_google: "Tracker (Google network)",
+    tr_dult_samsung: "Tracker (Samsung network)",
+    tr_dult_amazon: "Tracker (Amazon network)",
+    net_apple: "Apple Find My",
+    net_google: "Google Find Hub",
+    net_samsung: "Samsung SmartThings Find",
+    net_tile: "Tile",
+    net_dult: "DULT",
+    tr_separated: "Away from owner",
+    tr_with_owner: "With owner",
+    tr_alert: "Foreign tracker",
+    tr_own: "Own: {name}",
+    tr_gone: "Gone",
+    f_network: "Network",
+    f_type: "Type",
+    f_present_since: "In the house since",
+    f_first_seen: "First seen",
+    f_address_changes: "Address changes",
+    play_sound: "Play sound",
+    sound_requested: "{node} connects to the tracker …",
+    sound_ok: "The tracker plays a sound.",
+    sound_no_service: "This tracker offers no sound to others.",
+    sound_unreachable: "The node could not reach the tracker ({reason}). Try again closer to the tracker.",
+    sound_rejected: "The tracker refused ({reason}).",
+    sound_failed: "Playing the sound failed ({reason}).",
+    tracker_hint: "A tracker away from its owner keeps its address until the next day; BLE-Loc links a new address to a tracker that vanished at the same node moments before. Only a tracker away from its owner plays a sound for others, for up to 30 seconds.",
+    issue_trackers: "{count} foreign tracker(s) have been in the house for a while",
+    issue_show_trackers: "Show",
     search: "Search",
     show_uncertainty: "Show accuracy circles",
     show_rooms: "Show room names",
@@ -169,6 +215,52 @@ const STRINGS = {
     no_floors: "Es gibt noch keine Etage. Lege Etagen und Räume in der BLE-Loc-Weboberfläche an.",
     tab_devices: "Geräte",
     tab_nodes: "Knoten",
+    tab_trackers: "Tracker",
+    sec_tr_alert: "Fremde Tracker, länger im Haus",
+    sec_tr_separated: "Getrennt vom Besitzer",
+    sec_tr_owner: "Beim Besitzer",
+    sec_tr_known: "Eigene Tracker",
+    sec_tr_gone: "Zuvor gesehen",
+    trackers_hint: "Tracker wie AirTags melden sich bei ihrem Netzwerk. Ein Tracker ohne seinen Besitzer behält seine Adresse bis zu einem Tag und kann einen Ton abspielen. Beim Besitzer wechselt er sie alle 15 Minuten.",
+    trackers_none: "Noch keine Tracker empfangen.",
+    trackers_old: "Die Trackerliste braucht den BLE-Loc-Server 0.4.0.",
+    tr_airtag: "AirTag",
+    tr_findmy_accessory: "„Wo ist?“-Zubehör",
+    tr_airpods: "AirPods",
+    tr_apple_device: "Apple-Gerät („Wo ist?“)",
+    tr_findhub: "„Mein Gerät finden“-Tracker",
+    tr_smarttag: "Galaxy SmartTag",
+    tr_tile: "Tile",
+    tr_dult: "Tracker",
+    tr_dult_apple: "Tracker (Apple-Netzwerk)",
+    tr_dult_google: "Tracker (Google-Netzwerk)",
+    tr_dult_samsung: "Tracker (Samsung-Netzwerk)",
+    tr_dult_amazon: "Tracker (Amazon-Netzwerk)",
+    net_apple: "Apple „Wo ist?“",
+    net_google: "Google „Mein Gerät finden“",
+    net_samsung: "Samsung SmartThings Find",
+    net_tile: "Tile",
+    net_dult: "DULT",
+    tr_separated: "Ohne Besitzer",
+    tr_with_owner: "Beim Besitzer",
+    tr_alert: "Fremder Tracker",
+    tr_own: "Eigenes Gerät: {name}",
+    tr_gone: "Weg",
+    f_network: "Netzwerk",
+    f_type: "Art",
+    f_present_since: "Im Haus seit",
+    f_first_seen: "Zuerst gesehen",
+    f_address_changes: "Adresswechsel",
+    play_sound: "Ton abspielen",
+    sound_requested: "{node} verbindet sich mit dem Tracker …",
+    sound_ok: "Der Tracker spielt einen Ton ab.",
+    sound_no_service: "Dieser Tracker bietet Fremden keinen Ton an.",
+    sound_unreachable: "Der Knoten hat den Tracker nicht erreicht ({reason}). Versuche es näher am Tracker erneut.",
+    sound_rejected: "Der Tracker hat abgelehnt ({reason}).",
+    sound_failed: "Der Ton ließ sich nicht abspielen ({reason}).",
+    tracker_hint: "Ein Tracker ohne seinen Besitzer behält seine Adresse bis zum nächsten Tag. BLE-Loc verknüpft eine neue Adresse mit einem Tracker, der kurz zuvor am selben Knoten verschwunden ist. Einen Ton für Fremde spielt nur ein Tracker ohne seinen Besitzer, bis zu 30 Sekunden lang.",
+    issue_trackers: "{count} fremde(r) Tracker seit längerem im Haus",
+    issue_show_trackers: "Anzeigen",
     search: "Suchen",
     show_uncertainty: "Genauigkeitskreise anzeigen",
     show_rooms: "Raumnamen anzeigen",
@@ -406,12 +498,21 @@ class BleLocPanel extends HTMLElement {
       this._refreshDiscovered();
       this._render("header");
     }, 30000);
+    clearInterval(this._trackerTimer);
+    this._trackerTick = 0;
+    this._trackerTimer = setInterval(() => {
+      if (document.visibilityState !== "visible" || !this._data) return;
+      // Every 5 s while the trackers are on screen, else every 30 s for the alert card.
+      const watching = this._sideTab === "trackers" || this._selected?.kind === "tracker";
+      if (watching || ++this._trackerTick % 6 === 0) this._refreshTrackers();
+    }, 5000);
     if (this._hass && this._data && !this._unsub) this._subscribe();
   }
 
   disconnectedCallback() {
     window.removeEventListener("keydown", this._onKeyDown);
     clearInterval(this._timer);
+    clearInterval(this._trackerTimer);
     this._endSetup();
     this._unsubscribe();
   }
@@ -561,6 +662,7 @@ class BleLocPanel extends HTMLElement {
       if (this._selected && !this._selectedExists()) this._selected = null;
       this._signPlans();
       if (!this._unsub) this._subscribe();
+      this._refreshTrackers();
     } catch (err) {
       this._error = err?.message ?? String(err);
     } finally {
@@ -721,6 +823,7 @@ class BleLocPanel extends HTMLElement {
     if (s.kind === "node") return this._nodes().some((n) => n.id === s.id);
     if (s.kind === "device") return this._devices().some((d) => d.id === s.id);
     if (s.kind === "discovered") return this._discovered().some((d) => d.id === s.id);
+    if (s.kind === "tracker") return (this._trackers ?? []).some((x) => x.id === s.id);
     return false;
   }
 
@@ -821,14 +924,16 @@ class BleLocPanel extends HTMLElement {
     }
     const tab = (id, label, path) =>
       `<button role="tab" data-a="side-tab" data-v="${id}" class="${this._sideTab === id ? "active" : ""}" aria-selected="${this._sideTab === id}">${icon(path)}${esc(label)}</button>`;
-    this.$tabs.innerHTML = tab("devices", t("tab_devices"), I.mdiCellphone) + tab("nodes", t("tab_nodes"), I.mdiAccessPoint);
+    this.$tabs.innerHTML =
+      tab("devices", t("tab_devices"), I.mdiCellphone) + tab("nodes", t("tab_nodes"), I.mdiAccessPoint) + tab("trackers", t("tab_trackers"), I.mdiTagSearch);
     this.$searchInput.placeholder = t("search");
     this.$searchInput.ariaLabel = t("search");
     if (!this._data) {
       this.$sideBody.innerHTML = "";
       return;
     }
-    this.$sideBody.innerHTML = this._sideTab === "nodes" ? this._renderNodeLists() : this._renderDeviceLists();
+    this.$sideBody.innerHTML =
+      this._sideTab === "nodes" ? this._renderNodeLists() : this._sideTab === "trackers" ? this._renderTrackerLists() : this._renderDeviceLists();
   }
 
   _switch(key, label, checked) {
@@ -933,6 +1038,138 @@ class BleLocPanel extends HTMLElement {
       ${this._webUiLink()}`;
   }
 
+  // -- trackers
+
+  _trackerLabel(tr) {
+    return this._t(`tr_${tr.type}`);
+  }
+
+  _trackerIcon(tr) {
+    if (tr.type === "airpods") return I.mdiHeadphones;
+    if (tr.type === "apple_device") return I.mdiCellphone;
+    return I.mdiTagOutline;
+  }
+
+  _trackerColor(tr) {
+    if (tr.alert) return "var(--bl-poor-color)";
+    if (tr.known) return "var(--bl-device-color)";
+    return tr.separated ? "var(--bl-fair-color)" : "var(--bl-tracker-color)";
+  }
+
+  _duration(iso) {
+    const minutes = Math.max(0, Math.round((Date.now() - new Date(iso).getTime()) / 60000));
+    if (minutes < 60) return `${minutes} min`;
+    const hours = Math.floor(minutes / 60);
+    if (hours >= 24) return `${Math.floor(hours / 24)} d`;
+    return minutes % 60 ? `${hours} h ${minutes % 60} min` : `${hours} h`;
+  }
+
+  _renderTrackerLists() {
+    const t = (k, p) => this._t(k, p);
+    if (this._trackers === null) return `<p class="hint">${esc(t("trackers_old"))}</p>`;
+    const trackers = (this._trackers ?? []).filter((tr) =>
+      this._matches(this._trackerLabel(tr), tr.room_name, tr.node_name, tr.device_name, tr.network, tr.id)
+    );
+    const item = (tr) =>
+      this._item({
+        kind: "tracker",
+        id: tr.id,
+        name: tr.known && tr.device_name ? tr.device_name : this._trackerLabel(tr),
+        secondary: tr.present
+          ? [tr.room_name ?? tr.node_name, tr.floor_id && tr.floor_id !== this._floorId ? tr.floor_name : null].filter(Boolean).join(" · ")
+          : this._relative(tr.last_seen),
+        count: tr.present ? this._duration(tr.present_since) : "",
+        countClass: tr.alert ? "update" : "",
+        ring: this._trackerColor(tr),
+        path: this._trackerIcon(tr),
+        status: tr.present ? this._trackerColor(tr) : "var(--bl-unknown-color)",
+        dashed: !tr.present,
+      });
+    const present = trackers.filter((tr) => tr.present);
+    const alert = present.filter((tr) => tr.alert);
+    const known = present.filter((tr) => tr.known);
+    const separated = present.filter((tr) => !tr.alert && !tr.known && tr.separated);
+    const owner = present.filter((tr) => !tr.alert && !tr.known && !tr.separated);
+    const gone = trackers.filter((tr) => !tr.present);
+    if (!trackers.length) return `<p class="hint">${esc(t("trackers_hint"))}</p><div class="empty-list">${esc(t("trackers_none"))}</div>`;
+    return `
+      <p class="hint">${esc(t("trackers_hint"))}</p>
+      ${alert.length ? this._section("tr-alert", t("sec_tr_alert"), alert.map(item)) : ""}
+      ${this._section("tr-separated", t("sec_tr_separated"), separated.map(item))}
+      ${this._section("tr-owner", t("sec_tr_owner"), owner.map(item))}
+      ${known.length ? this._section("tr-known", t("sec_tr_known"), known.map(item)) : ""}
+      ${gone.length ? this._section("tr-gone", t("sec_tr_gone"), gone.map(item)) : ""}`;
+  }
+
+  async _refreshTrackers() {
+    if (!this._data || !this._hass) return;
+    try {
+      this._trackers = await this._hass.callWS({ type: "bleloc/trackers", entry_id: this._entryId });
+    } catch {
+      // Servers before 0.4.0 have no tracker list.
+      this._trackers = null;
+    }
+    if (this._selected?.kind === "tracker" && !this._selectedExists()) this._selected = null;
+    this._render("sidebar", "issues", "details");
+  }
+
+  _soundMessage(tr) {
+    const t = (k, p) => this._t(k, p);
+    const status = tr.sound_status;
+    if (!status) return null;
+    const node = tr.node_name ?? "";
+    if (status === "requested" || status === "started") return { text: t("sound_requested", { node }) };
+    if (status === "ok") return { text: t("sound_ok") };
+    if (status === "no service") return { error: true, text: t("sound_no_service") };
+    if (/^(connect|timeout|disconnected)/.test(status)) return { error: true, text: t("sound_unreachable", { reason: status }) };
+    if (status.startsWith("rejected")) return { error: true, text: t("sound_rejected", { reason: status }) };
+    return { error: true, text: t("sound_failed", { reason: status }) };
+  }
+
+  _trackerDetails(id) {
+    const t = (k, p) => this._t(k, p);
+    const tr = (this._trackers ?? []).find((x) => x.id === id);
+    if (!tr) return "";
+    const color = this._trackerColor(tr);
+    const chips = [
+      tr.alert ? this._chip(t("tr_alert"), "var(--bl-poor-color)") : "",
+      tr.known ? this._chip(t("tr_own", { name: tr.device_name ?? "" }), "var(--bl-device-color)") : "",
+      tr.present ? this._chip(tr.separated ? t("tr_separated") : t("tr_with_owner"), tr.separated ? "var(--bl-fair-color)" : undefined) : this._chip(t("tr_gone")),
+      tr.present ? this._chip(this._duration(tr.present_since)) : "",
+    ].filter(Boolean);
+    const sound = this._soundMessage(tr);
+    const body = `
+      <div class="actions">
+        ${this._isAdmin && tr.can_sound ? `<button class="action primary" data-a="tracker-sound" ${this._busy ? "disabled" : ""}>${icon(I.mdiVolumeHigh)}${esc(t("play_sound"))}</button>` : ""}
+      </div>
+      ${sound && !this._message ? `<div class="message ${sound.error ? "error" : ""}">${esc(sound.text)}</div>` : ""}
+      ${this._status()}
+      ${this._table(t("general"), [
+        [t("f_type"), this._trackerLabel(tr)],
+        [t("f_network"), t(`net_${tr.network}`)],
+        [t("f_status"), tr.present ? (tr.separated ? t("tr_separated") : t("tr_with_owner")) : t("tr_gone")],
+        [t("f_room"), tr.room_name],
+        [t("f_floor"), tr.floor_name],
+        [t("f_nearest"), tr.node_name],
+        [t("f_signal"), tr.present ? `${Math.round(tr.rssi)} dBm` : null],
+        [t("f_present_since"), tr.present ? this._relative(tr.present_since) : null],
+        [t("f_first_seen"), this._relative(tr.first_seen)],
+        [t("f_last_seen"), this._relative(tr.last_seen)],
+        [t("f_address_changes"), tr.address_changes ? String(tr.address_changes) : null],
+        [t("f_id"), `<span class="mono">${esc(tr.current_id)}</span>`, true],
+      ])}
+      <p class="hint">${esc(t("tracker_hint"))}</p>`;
+    return `${this._detailHeader({
+      ring: color,
+      path: this._trackerIcon(tr),
+      dashed: !tr.present,
+      title: tr.known && tr.device_name ? tr.device_name : this._trackerLabel(tr),
+      subtitle: [t(`net_${tr.network}`), tr.room_name ?? tr.node_name].filter(Boolean).join(" · "),
+      chips,
+    })}
+      <div class="body">${body}</div>`;
+  }
+
   _webUiLink() {
     const url = this._data?.web_ui;
     if (!url) return "";
@@ -958,6 +1195,11 @@ class BleLocPanel extends HTMLElement {
     const unplaced = nodes.filter((n) => !n.floor_id);
     if (unplaced.length && this._isAdmin && this._floors().length) {
       issues.push({ key: `unplaced:${unplaced.length}`, severity: "info", text: t("issue_unplaced", { count: unplaced.length }), action: "show-unplaced", label: t("issue_place") });
+    }
+    const alerts = (this._trackers ?? []).filter((tr) => tr.alert);
+    if (alerts.length) {
+      // Ahead of the other warnings: a foreign tracker can mean someone is being followed.
+      issues.unshift({ key: `trackers:${alerts.map((tr) => tr.id).join(",")}`, severity: "warning", text: t("issue_trackers", { count: alerts.length }), action: "show-trackers", label: t("issue_show_trackers") });
     }
     const updates = nodes.filter((n) => n.update_available && n.online);
     if (updates.length && this._isAdmin) {
@@ -1209,6 +1451,7 @@ class BleLocPanel extends HTMLElement {
     if (s.kind === "node") html = this._nodeDetails(s.id);
     else if (s.kind === "device") html = this._deviceDetails(s.id);
     else if (s.kind === "discovered") html = this._discoveredDetails(s.id);
+    else if (s.kind === "tracker") html = this._trackerDetails(s.id);
     else if (s.kind === "manual") html = this._manualDetails();
     else if (s.kind === "setup") html = this._setupDetails();
     const scroll = this.$details.querySelector(".body")?.scrollTop ?? 0;
@@ -1667,6 +1910,11 @@ class BleLocPanel extends HTMLElement {
     let item = null;
     if (s?.kind === "node") item = this._nodes().find((n) => n.id === s.id);
     if (s?.kind === "device") item = this._devices().find((d) => d.id === s.id && d.home);
+    if (s?.kind === "tracker") {
+      // A tracker has no position of its own; show the node that hears it best.
+      const tr = (this._trackers ?? []).find((x) => x.id === s.id && x.present);
+      item = tr ? this._nodes().find((n) => n.id === tr.node_id) : null;
+    }
     if (!item || item.x == null || !item.floor_id) return;
     if (item.floor_id !== this._floorId) this._setFloor(item.floor_id);
     this._needsFit = false;
@@ -1803,6 +2051,7 @@ class BleLocPanel extends HTMLElement {
         this._sideTab = el.dataset.v;
         this._save();
         this._render("sidebar");
+        if (this._sideTab === "trackers") this._refreshTrackers();
         break;
       case "section": {
         const id = el.dataset.v;
@@ -1903,6 +2152,24 @@ class BleLocPanel extends HTMLElement {
         if (!this._narrow) this._sidebarOpen = true;
         if (node) this._select("node", node.id, { center: true });
         this._render("layout", "sidebar");
+        break;
+      }
+      case "show-trackers": {
+        const tr = (this._trackers ?? []).find((x) => x.alert);
+        this._sideTab = "trackers";
+        if (!this._narrow) this._sidebarOpen = true;
+        if (tr) this._select("tracker", tr.id);
+        this._render("layout", "sidebar");
+        break;
+      }
+      case "tracker-sound": {
+        const result = await this._call({ type: "bleloc/tracker/sound", tracker_id: sel.id });
+        if (result) {
+          const tr = (this._trackers ?? []).find((x) => x.id === sel.id);
+          if (tr) tr.sound_status = "requested";
+          this._render("details");
+          for (const delay of [1500, 3000, 6000, 12000]) setTimeout(() => this._refreshTrackers(), delay);
+        }
         break;
       }
       case "show-new": {

@@ -26,6 +26,7 @@
 #include "reliability.h"
 #include "sdkconfig.h"
 #include "settings.h"
+#include "tracker_sound.h"
 #include "util.h"
 
 static const char* TAG = "transport";
@@ -295,6 +296,7 @@ void Link::send_heartbeat() {
   msg.config_hash = s.config_hash;
   msg.tracked_devices = static_cast<uint32_t>(table_.active(now_ms(), s.forget_ms));
   copy_str(msg.ota_status, sizeof(msg.ota_status), ota::status());
+  tracker_sound::status(msg.action_status, sizeof(msg.action_status));
   uint8_t buf[bleloc_v1_Heartbeat_size];
   pb_ostream_t st = pb_ostream_from_buffer(buf, sizeof(buf));
   if (pb_encode(&st, bleloc_v1_Heartbeat_fields, &msg)) send_frame(FrameType::Heartbeat, buf, st.bytes_written);
@@ -330,6 +332,9 @@ void Link::add_measurement(const RawMeasurement& r) {
   copy_str(m.name, sizeof(m.name), r.name);
   m.connectable = r.connectable;
   m.company_id = r.company_id;
+  m.tracker = static_cast<bleloc_v1_TrackerNetwork>(r.tracker);
+  m.tracker_separated = r.tracker_separated;
+  m.tracker_info = r.tracker_info;
   if (!batch_.fits(m)) flush();
   if (!batch_.add(m, r.rx_ms)) ++batch_dropped_;
 }
@@ -443,6 +448,10 @@ void Link::handle_command(const bleloc::FrameHeader& h, const uint8_t* payload, 
       return;
     }
     case bleloc_v1_Command_Action_ENROLL_START: {
+      if (tracker_sound::active()) {
+        send_ack(h.seq, bleloc_v1_Ack_Result_BUSY, "tracker sound running");
+        return;
+      }
       const esp_err_t err = enroll::start(cmd.enroll_name, cmd.enroll_timeout_s, notify_enrolled);
       send_ack(h.seq, err == ESP_OK ? bleloc_v1_Ack_Result_OK : bleloc_v1_Ack_Result_ERROR, nullptr);
       return;
@@ -452,6 +461,10 @@ void Link::handle_command(const bleloc::FrameHeader& h, const uint8_t* payload, 
         send_ack(h.seq, bleloc_v1_Ack_Result_INVALID, "address missing");
         return;
       }
+      if (tracker_sound::active()) {
+        send_ack(h.seq, bleloc_v1_Ack_Result_BUSY, "tracker sound running");
+        return;
+      }
       const esp_err_t err = enroll::pair(cmd.pair_address.bytes, static_cast<uint8_t>(cmd.pair_address_type),
                                          cmd.enroll_timeout_s, notify_enrolled, notify_pair_failed);
       send_ack(h.seq,
@@ -459,6 +472,20 @@ void Link::handle_command(const bleloc::FrameHeader& h, const uint8_t* payload, 
                : err == ESP_ERR_INVALID_STATE ? bleloc_v1_Ack_Result_BUSY
                                               : bleloc_v1_Ack_Result_ERROR,
                err == ESP_OK ? "connecting" : nullptr);
+      return;
+    }
+    case bleloc_v1_Command_Action_TRACKER_SOUND: {
+      // The result follows in Heartbeat.action_status.
+      const tracker_sound::StartResult r =
+          tracker_sound::start(cmd.pair_address.bytes, cmd.pair_address.size,
+                               static_cast<uint8_t>(cmd.pair_address_type), static_cast<uint8_t>(cmd.tracker));
+      send_ack(h.seq,
+               r == tracker_sound::StartResult::Started ? bleloc_v1_Ack_Result_OK
+               : r == tracker_sound::StartResult::Busy  ? bleloc_v1_Ack_Result_BUSY
+                                                        : bleloc_v1_Ack_Result_INVALID,
+               r == tracker_sound::StartResult::Started ? "connecting"
+               : r == tracker_sound::StartResult::Busy  ? nullptr
+                                                        : "address missing");
       return;
     }
     case bleloc_v1_Command_Action_ENROLL_STOP:
@@ -573,7 +600,9 @@ void Link::run() {
     if (state_ == State::Connected) {
       const Settings s = settings::snapshot();
       if (!batch_.empty() && now - batch_.first_rx_ms() >= s.flush_interval_ms) flush();
-      if (bleloc::time_reached(now, next_heartbeat_)) {
+      // A new tracker sound result goes out at once, not with the next regular heartbeat.
+      const bool sound_changed = tracker_sound::take_changed();
+      if (sound_changed || bleloc::time_reached(now, next_heartbeat_)) {
         send_heartbeat();
         next_heartbeat_ = now + s.heartbeat_interval_s * 1000;
       }

@@ -16,6 +16,9 @@ public sealed class NodeStatus(string id)
     public string? Firmware { get; set; }
     /// <summary>Progress or last error of a firmware update, from the heartbeat (firmware 0.3.2 and later).</summary>
     public string? OtaStatus { get; set; }
+    /// <summary>Result of the last tracker command ("sound &lt;address&gt; ok"), from the heartbeat (firmware 0.4.0).</summary>
+    public string? ActionStatus { get; set; }
+    public DateTime? ActionStatusAt { get; set; }
     public string? Board { get; set; }
     public string? Chip { get; set; }
     public int? WifiRssi { get; set; }

@@ -16,6 +16,7 @@
 #include "services/gap/ble_svc_gap.h"
 #include "services/gatt/ble_svc_gatt.h"
 #include "settings.h"
+#include "tracker_sound.h"
 #include "util.h"
 
 extern "C" void ble_store_config_init(void);
@@ -75,12 +76,17 @@ void handle_disc(const ble_gap_disc_desc& d) {
   m.tx_power = info.tx_power;
   m.rx_ms = now_ms();
   m.address_type = in.random ? 1 : 0;
-  m.include_address = info.findmy || names;
+  // Trackers carry their address so the server can ask for TRACKER_SOUND.
+  const bool tracker = info.tracker != bleloc::TrackerNetwork::None;
+  m.include_address = info.findmy || tracker || names;
   std::memcpy(m.address, in.addr, 6);
   m.findmy = info.findmy;
   m.findmy_status = info.findmy_status;
   m.fragment_len = info.findmy_fragment_len;
   std::memcpy(m.fragment, info.findmy_fragment, sizeof(m.fragment));
+  m.tracker = static_cast<uint8_t>(info.tracker);
+  m.tracker_separated = info.tracker_separated;
+  m.tracker_info = info.tracker_info;
   if (names) {
     std::memcpy(m.name, info.name, sizeof(m.name));
     m.connectable = d.event_type == BLE_HCI_ADV_RPT_EVTYPE_ADV_IND || d.event_type == BLE_HCI_ADV_RPT_EVTYPE_DIR_IND;
@@ -203,6 +209,7 @@ esp_err_t start(QueueHandle_t queue) {
   ble_svc_gap_init();
   ble_svc_gatt_init();
   enroll::init();
+  tracker_sound::init();
   ble_store_config_init();
   nimble_port_freertos_init(host_task);
   return ESP_OK;

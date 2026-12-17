@@ -67,6 +67,9 @@
 }
 
 html { -webkit-text-size-adjust: 100%; }
+/* Safe areas of the phone. Inside the Home Assistant app (ingress frame) HA already keeps clear of them. */
+:root { --safe-top: env(safe-area-inset-top, 0px); --safe-bottom: env(safe-area-inset-bottom, 0px); }
+html.embedded { --safe-top: 0px; --safe-bottom: 0px; }
 body { font-family: var(--ha-font-family-body); -webkit-font-smoothing: antialiased; overflow-x: hidden; }
 a { color: var(--primary-color); }
 :focus-visible { outline: 2px solid var(--primary-color); outline-offset: 2px; }
@@ -75,7 +78,7 @@ svg.icon { width: 24px; height: 24px; fill: currentColor; flex: none; }
 /* ------------------------------------------------------------ app header and navigation */
 .app-header {
   position: sticky; top: 0; z-index: 20; display: flex; align-items: center; gap: 4px;
-  height: calc(56px + env(safe-area-inset-top)); padding: env(safe-area-inset-top) 8px 0 4px;
+  height: calc(56px + var(--safe-top)); padding: var(--safe-top) 8px 0 4px;
   background: var(--app-header-background-color); color: var(--app-header-text-color);
   border-bottom: 1px solid var(--divider-color);
 }
@@ -105,7 +108,7 @@ svg.icon { width: 24px; height: 24px; fill: currentColor; flex: none; }
   .drawer {
     display: flex; flex-direction: column; position: fixed; inset: 0 auto 0 0; z-index: 40; width: min(288px, 85vw);
     background: var(--card-background-color); border-right: 1px solid var(--divider-color); box-shadow: 0 0 16px rgba(0, 0, 0, .25);
-    padding: env(safe-area-inset-top) 0 env(safe-area-inset-bottom); transform: translateX(-105%); transition: transform .2s ease;
+    padding: var(--safe-top) 0 var(--safe-bottom); transform: translateX(-105%); transition: transform .2s ease;
     overflow-y: auto; overscroll-behavior: contain; visibility: hidden;
   }
   .drawer-open .drawer { transform: none; visibility: visible; }
@@ -124,6 +127,8 @@ svg.icon { width: 24px; height: 24px; fill: currentColor; flex: none; }
   .drawer-foot .drawer-user { padding: 4px 16px 8px; font-size: 13px; color: var(--secondary-text-color); overflow-wrap: anywhere; }
 }
 @media (min-width: 1100px) { .menu-button { display: none; } }
+/* Between the drawer and full width the tabs show only their icons, so all ten fit. */
+@media (min-width: 1100px) and (max-width: 1279px) { .nav-tab .nav-label { display: none; } }
 
 /* ------------------------------------------------------------ building blocks */
 @utility btn {

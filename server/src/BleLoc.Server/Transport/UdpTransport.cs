@@ -277,7 +277,10 @@ public sealed class UdpTransport(
                 string.IsNullOrEmpty(m.Name) ? null : m.Name,
                 m.AddressType == 1,
                 m.Connectable,
-                m.CompanyId));
+                m.CompanyId,
+                (TagNetwork)(int)m.Tracker,
+                m.TrackerSeparated,
+                m.TrackerInfo));
         }
         if (list.Count > 0) measurements.Write(list);
     }
@@ -289,6 +292,12 @@ public sealed class UdpTransport(
         status.Firmware = hb.Firmware;
         if (status.OtaStatus != hb.OtaStatus && hb.OtaStatus.Length > 0) log.LogInformation("Node {Node} update: {Status}", status.Id, hb.OtaStatus);
         status.OtaStatus = hb.OtaStatus;
+        if (status.ActionStatus != hb.ActionStatus && hb.ActionStatus.Length > 0)
+        {
+            log.LogInformation("Node {Node}: {Status}", status.Id, hb.ActionStatus);
+            status.ActionStatusAt = DateTime.UtcNow;
+        }
+        status.ActionStatus = hb.ActionStatus;
         status.WifiRssi = hb.WifiRssi;
         status.FreeHeap = hb.FreeHeap;
         status.UptimeSeconds = hb.UptimeS;

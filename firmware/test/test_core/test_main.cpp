@@ -40,6 +40,18 @@ size_t build_mfg_adv(uint8_t* out, uint16_t company, const uint8_t* mfg, size_t 
   return n + mfg_len;
 }
 
+// Builds an advertisement: flags + 16-bit service data (UUID LSB first).
+size_t build_svc_adv(uint8_t* out, uint16_t uuid, const uint8_t* data, size_t data_len) {
+  size_t n = 0;
+  out[n++] = 2; out[n++] = 0x01; out[n++] = 0x06;
+  out[n++] = uint8_t(data_len + 3);
+  out[n++] = 0x16;
+  out[n++] = uint8_t(uuid & 0xff);
+  out[n++] = uint8_t(uuid >> 8);
+  std::memcpy(out + n, data, data_len);
+  return n + data_len;
+}
+
 const uint8_t kSpecIrk[16] = {0xec, 0x02, 0x34, 0xa3, 0x57, 0xc8, 0xad, 0x05,
                               0x34, 0x10, 0x10, 0xa6, 0x0a, 0x39, 0x7d, 0x9b};
 
@@ -312,6 +324,167 @@ void test_has_prefix() {
   TEST_ASSERT_FALSE(has_prefix("irk:x", ""));
 }
 
+// ---------------------------------------------------------------- trackers
+
+void test_tracker_none_for_plain_device() {
+  const uint8_t adv[] = {2, 0x01, 0x06, 5, 0x09, 'T', 'a', 'g', '1'};
+  AdvInput in{{0x24, 0x0a, 0xc4, 0x12, 0x34, 0x56}, false, adv, sizeof(adv)};
+  DeviceInfo info;
+  TEST_ASSERT_TRUE(derive_device(in, DeriveOptions(), &info));
+  TEST_ASSERT_EQUAL(int(TrackerNetwork::None), int(info.tracker));
+  TEST_ASSERT_FALSE(info.tracker_separated);
+}
+
+void test_tracker_eddystone_uid_is_no_tracker() {
+  uint8_t data[20] = {0x00, 0xe7};  // UID frame, ranging data, namespace + instance
+  for (int i = 2; i < 20; ++i) data[i] = uint8_t(i);
+  uint8_t adv[31];
+  const size_t len = build_svc_adv(adv, 0xFEAA, data, sizeof(data));
+  // Resolvable private address: without a tracker it is only reported on request.
+  AdvInput in{{0x70, 0x81, 0x94, 0x0d, 0xfb, 0xab}, true, adv, len};
+  DeviceInfo info;
+  TEST_ASSERT_FALSE(derive_device(in, DeriveOptions(), &info));
+  TEST_ASSERT_EQUAL(int(TrackerNetwork::None), int(info.tracker));
+  // A too short 0x40 frame is no Find Hub tracker either.
+  const uint8_t shortf[10] = {0x40};
+  const size_t len2 = build_svc_adv(adv, 0xFEAA, shortf, sizeof(shortf));
+  AdvInput in2{{0x70, 0x81, 0x94, 0x0d, 0xfb, 0xab}, true, adv, len2};
+  TEST_ASSERT_FALSE(derive_device(in2, DeriveOptions(), &info));
+}
+
+void test_tracker_fmdn() {
+  uint8_t data[21] = {0x41};
+  std::memset(data + 1, 0x5a, 20);
+  uint8_t adv[31];
+  size_t len = build_svc_adv(adv, 0xFEAA, data, sizeof(data));
+  // Resolvable private address, reported without report_unresolved_rpa.
+  AdvInput rpa{{0x70, 0x81, 0x94, 0x0d, 0xfb, 0xab}, true, adv, len};
+  DeviceInfo info;
+  TEST_ASSERT_TRUE(derive_device(rpa, DeriveOptions(), &info));
+  TEST_ASSERT_EQUAL(int(IdKind::Tracker), int(info.kind));
+  TEST_ASSERT_EQUAL_STRING("fmdn:7081940dfbab", info.id);
+  TEST_ASSERT_EQUAL(int(TrackerNetwork::GoogleFindHub), int(info.tracker));
+  TEST_ASSERT_TRUE(info.tracker_separated);
+  TEST_ASSERT_EQUAL_HEX8(0x41, info.tracker_info);
+
+  // Frame 0x40 with the hashed flags byte (21 bytes after the frame), non-resolvable address.
+  uint8_t normal[22] = {0x40};
+  len = build_svc_adv(adv, 0xFEAA, normal, sizeof(normal));
+  AdvInput nrpa{{0x30, 0x81, 0x94, 0x0d, 0xfb, 0xab}, true, adv, len};
+  TEST_ASSERT_TRUE(derive_device(nrpa, DeriveOptions(), &info));
+  TEST_ASSERT_EQUAL_STRING("fmdn:3081940dfbab", info.id);
+  TEST_ASSERT_FALSE(info.tracker_separated);
+  TEST_ASSERT_EQUAL_HEX8(0x40, info.tracker_info);
+}
+
+void test_tracker_dult_near_owner_and_separated() {
+  const uint8_t near_owner[] = {0x04, 0x01};  // Amazon, near owner
+  uint8_t adv[31];
+  size_t len = build_svc_adv(adv, 0xFCB2, near_owner, sizeof(near_owner));
+  AdvInput in{{0x50, 0x11, 0x22, 0x33, 0x44, 0x55}, true, adv, len};
+  DeviceInfo info;
+  TEST_ASSERT_TRUE(derive_device(in, DeriveOptions(), &info));
+  TEST_ASSERT_EQUAL_STRING("dult:501122334455", info.id);
+  TEST_ASSERT_EQUAL(int(TrackerNetwork::Dult), int(info.tracker));
+  TEST_ASSERT_FALSE(info.tracker_separated);
+  TEST_ASSERT_EQUAL(4, info.tracker_info);
+
+  const uint8_t separated[] = {0x04, 0x00};
+  len = build_svc_adv(adv, 0xFCB2, separated, sizeof(separated));
+  in.len = len;
+  TEST_ASSERT_TRUE(derive_device(in, DeriveOptions(), &info));
+  TEST_ASSERT_TRUE(info.tracker_separated);
+}
+
+void test_tracker_dult_yields_to_specific_network() {
+  // Find Hub frame plus DULT service data in one advertisement: Find Hub wins.
+  uint8_t adv[31];
+  size_t n = 0;
+  adv[n++] = 0x18; adv[n++] = 0x16; adv[n++] = 0xAA; adv[n++] = 0xFE; adv[n++] = 0x40;
+  for (int i = 0; i < 20; ++i) adv[n++] = uint8_t(i);
+  adv[n++] = 5; adv[n++] = 0x16; adv[n++] = 0xB2; adv[n++] = 0xFC; adv[n++] = 0x02; adv[n++] = 0x00;
+  AdvInput in{{0x50, 0x11, 0x22, 0x33, 0x44, 0x55}, true, adv, n};
+  DeviceInfo info;
+  TEST_ASSERT_TRUE(derive_device(in, DeriveOptions(), &info));
+  TEST_ASSERT_EQUAL_STRING("fmdn:501122334455", info.id);
+  TEST_ASSERT_EQUAL(int(TrackerNetwork::GoogleFindHub), int(info.tracker));
+  TEST_ASSERT_FALSE(info.tracker_separated);
+  TEST_ASSERT_EQUAL_HEX8(0x40, info.tracker_info);
+}
+
+void test_tracker_smarttag() {
+  const uint8_t data[] = {0x13, 0x22, 0x33};
+  uint8_t adv[31];
+  const size_t len = build_svc_adv(adv, 0xFD5A, data, sizeof(data));
+  AdvInput in{{0x70, 0x81, 0x94, 0x0d, 0xfb, 0xab}, true, adv, len};
+  DeviceInfo info;
+  TEST_ASSERT_TRUE(derive_device(in, DeriveOptions(), &info));
+  TEST_ASSERT_EQUAL_STRING("smarttag:7081940dfbab", info.id);
+  TEST_ASSERT_EQUAL(int(TrackerNetwork::Samsung), int(info.tracker));
+  TEST_ASSERT_FALSE(info.tracker_separated);
+  TEST_ASSERT_EQUAL_HEX8(0x13, info.tracker_info);
+}
+
+void test_tracker_tile() {
+  // Complete 16-bit UUID list with 0x180F and 0xFEED, static random address: mac id + TILE.
+  const uint8_t adv[] = {2, 0x01, 0x06, 5, 0x03, 0x0F, 0x18, 0xED, 0xFE};
+  AdvInput stat{{0xe4, 0x11, 0x22, 0x33, 0x44, 0x55}, true, adv, sizeof(adv)};
+  DeviceInfo info;
+  TEST_ASSERT_TRUE(derive_device(stat, DeriveOptions(), &info));
+  TEST_ASSERT_EQUAL(int(IdKind::Mac), int(info.kind));
+  TEST_ASSERT_EQUAL_STRING("mac:e41122334455", info.id);
+  TEST_ASSERT_EQUAL(int(TrackerNetwork::Tile), int(info.tracker));
+  TEST_ASSERT_FALSE(info.tracker_separated);
+  TEST_ASSERT_EQUAL(0, info.tracker_info);
+
+  // Service data 0xFEEC with a private address.
+  const uint8_t data[] = {0x01, 0x02};
+  uint8_t sd[31];
+  const size_t len = build_svc_adv(sd, 0xFEEC, data, sizeof(data));
+  AdvInput rpa{{0x70, 0x81, 0x94, 0x0d, 0xfb, 0xab}, true, sd, len};
+  TEST_ASSERT_TRUE(derive_device(rpa, DeriveOptions(), &info));
+  TEST_ASSERT_EQUAL_STRING("tile:7081940dfbab", info.id);
+  TEST_ASSERT_EQUAL(int(TrackerNetwork::Tile), int(info.tracker));
+}
+
+void test_tracker_irk_wins() {
+  uint8_t data[21] = {0x40};
+  uint8_t adv[31];
+  const size_t len = build_svc_adv(adv, 0xFEAA, data, sizeof(data));
+  IrkEntry irk = {};
+  std::strcpy(irk.id, "phone1");
+  std::memcpy(irk.irk, kSpecIrk, 16);
+  DeriveOptions opt;
+  opt.irks = &irk;
+  opt.irk_count = 1;
+  AdvInput in{{0x70, 0x81, 0x94, 0x0d, 0xfb, 0xaa}, true, adv, len};
+  DeviceInfo info;
+  TEST_ASSERT_TRUE(derive_device(in, opt, &info));
+  TEST_ASSERT_EQUAL_STRING("irk:phone1", info.id);
+  TEST_ASSERT_EQUAL(int(TrackerNetwork::GoogleFindHub), int(info.tracker));
+}
+
+void test_tracker_findmy_separated() {
+  uint8_t mfg[27] = {0x12, 0x19, 0x10};
+  uint8_t adv[31];
+  size_t len = build_mfg_adv(adv, 0x004C, mfg, sizeof(mfg));
+  AdvInput in{{0xd1, 0x22, 0x33, 0x44, 0x55, 0x66}, true, adv, len};
+  DeviceInfo info;
+  TEST_ASSERT_TRUE(derive_device(in, DeriveOptions(), &info));
+  TEST_ASSERT_EQUAL_STRING("findmy:d12233445566", info.id);
+  TEST_ASSERT_EQUAL(int(TrackerNetwork::AppleFindMy), int(info.tracker));
+  TEST_ASSERT_TRUE(info.tracker_separated);
+  TEST_ASSERT_EQUAL_HEX8(0x10, info.tracker_info);
+
+  const uint8_t short_form[4] = {0x12, 0x02, 0x24, 0x01};
+  len = build_mfg_adv(adv, 0x004C, short_form, sizeof(short_form));
+  in.len = len;
+  TEST_ASSERT_TRUE(derive_device(in, DeriveOptions(), &info));
+  TEST_ASSERT_EQUAL(int(TrackerNetwork::AppleFindMy), int(info.tracker));
+  TEST_ASSERT_FALSE(info.tracker_separated);
+  TEST_ASSERT_EQUAL_HEX8(0x24, info.tracker_info);
+}
+
 // ---------------------------------------------------------------- reliability
 
 void test_retry_schedule() {
@@ -548,6 +721,15 @@ int main(int, char**) {
   RUN_TEST(test_device_id_rpa);
   RUN_TEST(test_device_id_malformed_adv);
   RUN_TEST(test_has_prefix);
+  RUN_TEST(test_tracker_none_for_plain_device);
+  RUN_TEST(test_tracker_eddystone_uid_is_no_tracker);
+  RUN_TEST(test_tracker_fmdn);
+  RUN_TEST(test_tracker_dult_near_owner_and_separated);
+  RUN_TEST(test_tracker_dult_yields_to_specific_network);
+  RUN_TEST(test_tracker_smarttag);
+  RUN_TEST(test_tracker_tile);
+  RUN_TEST(test_tracker_irk_wins);
+  RUN_TEST(test_tracker_findmy_separated);
   RUN_TEST(test_retry_schedule);
   RUN_TEST(test_retry_schedule_wraps);
   RUN_TEST(test_server_frame_guard);

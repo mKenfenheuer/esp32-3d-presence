@@ -32,7 +32,10 @@ struct DeriveOptions {
   bool report_unresolved_rpa = false;
 };
 
-enum class IdKind { None, Irk, IBeacon, FindMy, Mac, Rpa };
+// Values mirror the TrackerNetwork enum of proto/bleloc.proto.
+enum class TrackerNetwork : uint8_t { None = 0, AppleFindMy = 1, GoogleFindHub = 2, Samsung = 3, Tile = 4, Dult = 5 };
+
+enum class IdKind { None, Irk, IBeacon, FindMy, Tracker, Mac, Rpa };
 
 struct DeviceInfo {
   IdKind kind = IdKind::None;
@@ -45,6 +48,10 @@ struct DeviceInfo {
   uint8_t findmy_fragment_len = 0;
   char name[kNameSize] = {0};
   uint16_t company_id = 0;  // company of the first manufacturer data, 0 = none
+  // Location tracker recognized in the advertisement, independent of the id kind.
+  TrackerNetwork tracker = TrackerNetwork::None;
+  bool tracker_separated = false;
+  uint8_t tracker_info = 0;
 };
 
 // Parsed contents of the advertisement that matter for identity.
@@ -62,6 +69,18 @@ struct AdvFields {
   uint8_t findmy_fragment_len = 0;
   char name[kNameSize] = {0};
   uint16_t company_id = 0;
+  bool fmdn = false;          // Google Find Hub: service data 0xFEAA, frame 0x40/0x41
+  uint8_t fmdn_frame = 0;
+  bool dult = false;          // DULT: service data 0xFCB2
+  uint8_t dult_network = 0;
+  uint8_t dult_flags = 0;
+  bool smarttag = false;      // Samsung: service data 0xFD5A
+  uint8_t smarttag_byte = 0;
+  bool tile = false;          // Tile: 0xFEED / 0xFEEC as service data or service UUID
+  // Tracker derived from the fields above (most specific network wins).
+  TrackerNetwork tracker = TrackerNetwork::None;
+  bool tracker_separated = false;
+  uint8_t tracker_info = 0;
 };
 
 // Walks the AD structures. Malformed trailing data is ignored.

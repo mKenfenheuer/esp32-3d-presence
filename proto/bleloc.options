@@ -8,6 +8,7 @@ bleloc.v1.Measurements.items             max_count:32
 
 bleloc.v1.Heartbeat.firmware             max_size:24
 bleloc.v1.Heartbeat.ota_status           max_size:64
+bleloc.v1.Heartbeat.action_status        max_size:48
 
 bleloc.v1.Hello.board                    max_size:32
 bleloc.v1.Hello.chip                     max_size:16

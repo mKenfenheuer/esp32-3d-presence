@@ -9,6 +9,16 @@ public static class DeviceIds
     public const string FindMy = "findmy:";
     public const string Mac = "mac:";
     public const string Rpa = "rpa:";
+    /// <summary>Location trackers with a private address (firmware 0.4.0): Google Find Hub, Samsung, DULT, Tile.</summary>
+    public const string FindHub = "fmdn:";
+    public const string SmartTag = "smarttag:";
+    public const string Dult = "dult:";
+    public const string Tile = "tile:";
+
+    /// <summary>Ids of trackers whose address changes; the tracker section lists them, the device setup does not.</summary>
+    public static bool IsRotatingTracker(string deviceId) =>
+        deviceId.StartsWith(FindHub, StringComparison.Ordinal) || deviceId.StartsWith(SmartTag, StringComparison.Ordinal)
+        || deviceId.StartsWith(Dult, StringComparison.Ordinal) || deviceId.StartsWith(Tile, StringComparison.Ordinal);
 
     public static string ForIrk(string irkId) => Irk + irkId;
 

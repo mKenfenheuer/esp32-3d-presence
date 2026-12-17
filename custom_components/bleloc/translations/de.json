@@ -113,6 +113,9 @@
       "persons": {
         "name": "Personen",
         "unit_of_measurement": "Personen"
+      },
+      "unknown_trackers": {
+        "name": "Fremde Tracker"
       }
     },
     "binary_sensor": {

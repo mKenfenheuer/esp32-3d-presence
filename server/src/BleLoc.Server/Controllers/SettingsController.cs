@@ -34,6 +34,7 @@ public sealed class EngineForm
     public double RoomSwitchShare { get; set; }
     public double RoomSwitchHoldSeconds { get; set; }
     public double AwayTimeoutSeconds { get; set; }
+    public double TrackerAlertMinutes { get; set; }
     public string BeaconUuid { get; set; } = "";
     public int RetentionDays { get; set; }
     public bool ReportUnresolvedRpa { get; set; }
@@ -81,6 +82,7 @@ public sealed class SettingsController(
             RoomSwitchShare = Math.Clamp(f.RoomSwitchShare, 0.3, 0.95),
             RoomSwitchHoldSeconds = Math.Clamp(f.RoomSwitchHoldSeconds, 0, 10),
             AwayTimeoutSeconds = Math.Clamp(f.AwayTimeoutSeconds, 10, 3600),
+            TrackerAlertMinutes = Math.Clamp(f.TrackerAlertMinutes, 0, 1440),
             BeaconUuid = uuid,
         };
         var beaconChanged = engine.BeaconUuid != settings.Engine.BeaconUuid || engine.BeaconTxRefRssi != settings.Engine.BeaconTxRefRssi;

@@ -52,6 +52,15 @@ def signal_connection(entry_id: str) -> str:
     return f"{DOMAIN}_{entry_id}_connection"
 
 
+def signal_trackers(entry_id: str) -> str:
+    """Dispatcher signal for a new tracker list."""
+    return f"{DOMAIN}_{entry_id}_trackers"
+
+
+EVENT_UNKNOWN_TRACKER: Final = f"{DOMAIN}_unknown_tracker"
+TRACKER_POLL_SECONDS: Final = 30
+
+
 def signal_new(entry_id: str, kind: str) -> str:
     """Dispatcher signal carrying a list of newly seen object ids."""
     return f"{DOMAIN}_{entry_id}_new_{kind}"

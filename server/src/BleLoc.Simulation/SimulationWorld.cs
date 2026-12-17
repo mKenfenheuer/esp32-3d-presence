@@ -15,7 +15,8 @@ public sealed record SimulatedAdvert(
     byte[]? ManufacturerData,
     string TrueFloor,
     double TrueX,
-    double TrueY);
+    double TrueY,
+    byte[]? ServiceData = null);
 
 /// <summary>Ground truth of one device at a time.</summary>
 public readonly record struct TruePosition(string Floor, double X, double Y);
@@ -84,7 +85,7 @@ public sealed class SimulationWorld
                     var rssi = Rssi(d.Config, floor, pos.X, pos.Y, node);
                     if (rssi < _scenario.Radio.MinRssi) continue;
                     result.Add(new SimulatedAdvert(t, node.Id, d.Config.Id, address, d.RandomAddress, Math.Round(rssi),
-                        d.TxPower, d.ManufacturerData(t), pos.Floor, pos.X, pos.Y));
+                        d.TxPower, d.ManufacturerData(t), pos.Floor, pos.X, pos.Y, d.ServiceData()));
                 }
             }
         }
@@ -219,6 +220,10 @@ public sealed class SimulationWorld
                     _rng.NextBytes(_findMyKey);
                     RandomAddress = true;
                     break;
+                case "findhub" or "smarttag" or "dult":
+                    _address = Hex.Parse(config.Secret);
+                    RandomAddress = true;
+                    break;
                 case "ibeacon":
                     _address = RandomStatic();
                     RandomAddress = true;
@@ -241,6 +246,11 @@ public sealed class SimulationWorld
             if (Config.Type == "irk" && time - _addressSince > 900)
             {
                 _address = Irk.CreateResolvableAddress(_irk!);
+                _addressSince = time;
+            }
+            else if (Config.Type is "findhub" or "smarttag" or "dult" && Config.RotateAddressSeconds > 0 && time - _addressSince > Config.RotateAddressSeconds)
+            {
+                _address = RandomResolvable();
                 _addressSince = time;
             }
             else if (Config.Type == "findmy" && Config.RotateAddressSeconds > 0 && time - _addressSince > Config.RotateAddressSeconds)
@@ -282,6 +292,28 @@ public sealed class SimulationWorld
                 default:
                     return null;
             }
+        }
+
+        /// <summary>Service data of a tracker: 16-bit UUID (little-endian) followed by the payload.</summary>
+        public byte[]? ServiceData() => Config.Type switch
+        {
+            // Google Find Hub: frame 0x41 in unwanted-tracking mode (separated), 0x40 otherwise, then a 20-byte EID.
+            "findhub" => [0xAA, 0xFE, (byte)(Config.Separated ? 0x41 : 0x40), .. new byte[20]],
+            // Samsung SmartTag: state byte and 19 further bytes.
+            "smarttag" => [0x5A, 0xFD, 0x60, .. new byte[19]],
+            // DULT: network id, flags (bit 0 near owner).
+            "dult" => [0xB2, 0xFC, 0x04, (byte)(Config.Separated ? 0x00 : 0x01)],
+            // Tile in operation.
+            "tile" => [0xED, 0xFE, 0x02, 0x00],
+            _ => null,
+        };
+
+        private byte[] RandomResolvable()
+        {
+            var a = new byte[6];
+            _rng.NextBytes(a);
+            a[0] = (byte)((a[0] & 0x3F) | 0x40);
+            return a;
         }
 
         private byte[] RandomStatic()

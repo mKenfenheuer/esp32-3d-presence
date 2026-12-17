@@ -25,6 +25,8 @@ public sealed record EngineSettings
     /// <summary>Remaining offset uncertainty after the 1 m reference calibration, in dB.</summary>
     public double CalibratedBiasSigmaDb { get; init; } = 2;
     public Guid BeaconUuid { get; init; } = Guid.Parse("b1e10c00-0000-4000-8000-000000000001");
+    /// <summary>A foreign tracker away from its owner raises an alert after this many minutes in the house; 0 = never.</summary>
+    public double TrackerAlertMinutes { get; init; } = 30;
 }
 
 public sealed class RoomModel(int index, Room room, int floorIndex)

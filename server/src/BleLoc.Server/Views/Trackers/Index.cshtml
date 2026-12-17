@@ -1,0 +1,28 @@
+@{
+    ViewData["Title"] = "Tracker";
+    var alertMinutes = (double)ViewBag.AlertMinutes;
+}
+<div data-module="trackers" class="space-y-4">
+    <section class="card">
+        <h1 class="h1 mb-1">Tracker</h1>
+        <p class="muted text-sm">
+            AirTags und andere Tracker melden sich bei ihrem Netzwerk. Ein Tracker ohne seinen Besitzer behält seine Adresse bis zu einem Tag
+            und kann für Fremde einen Ton abspielen. Beim Besitzer wechselt er sie alle 15 Minuten.
+            @if (alertMinutes > 0)
+            {
+                <text>Ein fremder Tracker ohne Besitzer löst nach @alertMinutes.ToString("0.#") Minuten im Haus eine Warnung aus (Einstellungen).</text>
+            }
+        </p>
+        <div class="alert-error mt-3 hidden" data-error></div>
+    </section>
+    <section class="card">
+        <table class="data-table w-full" data-testid="tracker-table">
+            <thead>
+                <tr><th>Tracker</th><th>Status</th><th>Raum</th><th>Signal</th><th>Im Haus seit</th><th>Zuletzt</th><th></th></tr>
+            </thead>
+            <tbody data-tracker-body>
+                <tr><td colspan="7" class="muted">Lade …</td></tr>
+            </tbody>
+        </table>
+    </section>
+</div>

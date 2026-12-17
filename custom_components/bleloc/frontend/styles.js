@@ -19,6 +19,7 @@ export const STYLES = `
   -webkit-font-smoothing: antialiased;
   --bl-node-color: #00acc1;
   --bl-device-color: #ab47bc;
+  --bl-tracker-color: #ff7043;
   --bl-good-color: var(--success-color, #43a047);
   --bl-fair-color: var(--warning-color, #ffa600);
   --bl-poor-color: var(--error-color, #db4437);

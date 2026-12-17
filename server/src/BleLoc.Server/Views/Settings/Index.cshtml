@@ -82,6 +82,7 @@
             <div><label class="label">Raumwechsel ab Anteil</label><input class="input" name="RoomSwitchShare" type="number" step="0.05" value="@I(e.RoomSwitchShare)" /></div>
             <div><label class="label">Raumwechsel Haltezeit (s)</label><input class="input" name="RoomSwitchHoldSeconds" type="number" step="0.1" value="@I(e.RoomSwitchHoldSeconds)" /></div>
             <div><label class="label">Abwesend nach (s)</label><input class="input" name="AwayTimeoutSeconds" type="number" step="10" value="@I(e.AwayTimeoutSeconds)" data-testid="away-timeout" /></div>
+            <div><label class="label">Warnung bei fremdem Tracker nach (min, 0 = nie)</label><input class="input" name="TrackerAlertMinutes" type="number" step="5" min="0" value="@I(e.TrackerAlertMinutes)" data-testid="tracker-alert" /></div>
             <div><label class="label">Historie behalten (Tage)</label><input class="input" name="RetentionDays" type="number" value="@Model.RetentionDays" /></div>
             <div class="md:col-span-2"><label class="label">Beacon-UUID der Knoten</label><input class="input font-mono" name="BeaconUuid" value="@e.BeaconUuid" /></div>
             <div class="md:col-span-2"><label class="label">Ignorierte Kennungen (Präfixe, kommagetrennt)</label><input class="input font-mono" name="IgnorePrefixes" value="@Model.IgnorePrefixes" placeholder="z. B. mac:aabbcc" /></div>

@@ -136,6 +136,8 @@ class FakeBleLocServer:
         self.discovered_adopt_error: str | None = None
         self.setup_log: list[tuple[str, Any]] = []
         self.registry_pushes: list[dict[str, Any]] = []
+        self.trackers: list[dict[str, Any]] = []
+        self.sound_requests: list[str] = []
         app = web.Application()
         app.router.add_get("/api/v1/info", self._info)
         app.router.add_get("/api/v1/state", self._state)
@@ -153,6 +155,8 @@ class FakeBleLocServer:
         app.router.add_get("/api/v1/setup/candidates", self._setup_candidates)
         app.router.add_post("/api/v1/setup", self._setup_start)
         app.router.add_route("*", "/api/v1/setup/{id}", self._setup_one)
+        app.router.add_get("/api/v1/trackers", self._trackers)
+        app.router.add_post("/api/v1/trackers/{id}/sound", self._tracker_sound)
         self.server = TestServer(app, host="127.0.0.1")
 
     @property
@@ -166,6 +170,17 @@ class FakeBleLocServer:
 
     def _authorized(self, request: web.Request) -> bool:
         return request.headers.get("Authorization") == f"Bearer {self.api_key}"
+
+    async def _trackers(self, request: web.Request) -> web.Response:
+        if not self._authorized(request):
+            return web.Response(status=401)
+        return web.json_response(self.trackers)
+
+    async def _tracker_sound(self, request: web.Request) -> web.Response:
+        if not self._authorized(request):
+            return web.Response(status=401)
+        self.sound_requests.append(request.match_info["id"])
+        return web.json_response({"ok": True, "status": "started"})
 
     async def _info(self, request: web.Request) -> web.Response:
         if not self._authorized(request):

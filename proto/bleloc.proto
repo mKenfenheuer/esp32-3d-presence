@@ -20,7 +20,10 @@ message Measurement {
   //   irk:<irk id>            resolvable private address resolved with a server IRK
   //   ibeacon:<uuid>-<major>-<minor>
   //   findmy:<12 hex address>
-  //   mac:<12 hex address>    public or static random address
+  //   fmdn:<12 hex address>   Google Find Hub tracker (service data 0xFEAA, frame 0x40/0x41)  (0.4.0)
+  //   smarttag:<12 hex address> Samsung SmartTag (service data 0xFD5A)                      (0.4.0)
+  //   dult:<12 hex address>   other tracker with the DULT advertisement (service data 0xFCB2) (0.4.0)
+  //   mac:<12 hex address>    public or static random address (a Tile keeps this id, with tracker = TILE)
   //   rpa:<12 hex address>    unresolved private address (only if enabled)
   string device_id = 1;
   sint32 rssi = 2;              // raw RSSI in dBm
@@ -34,6 +37,21 @@ message Measurement {
   string name = 10;             // local name, only while the server has requested names
   bool connectable = 11;        // connectable advertisement, only while the server has requested names
   uint32 company_id = 12;       // Bluetooth company id of the manufacturer data, same condition
+  // Location tracker recognized in the advertisement, always reported (0.4.0). The address is then
+  // included, so the server can ask a node to make the tracker play a sound.
+  TrackerNetwork tracker = 13;
+  bool tracker_separated = 14;  // away from its owner: Find My long form, Find Hub frame 0x41, DULT near-owner bit 0
+  uint32 tracker_info = 15;     // Find My: status byte; Find Hub: frame type; SmartTag: first service data byte; DULT: network id
+}
+
+// Who runs the network a tracker reports to (0.4.0). DULT network ids: 1 Apple, 2 Google, 3 Samsung, 4 Amazon.
+enum TrackerNetwork {
+  TRACKER_NONE = 0;
+  TRACKER_APPLE_FINDMY = 1;   // Apple manufacturer data type 0x12
+  TRACKER_GOOGLE_FINDHUB = 2; // service data 0xFEAA, frame type 0x40 (normal) or 0x41 (unwanted tracking mode)
+  TRACKER_SAMSUNG = 3;        // service data 0xFD5A
+  TRACKER_TILE = 4;           // service UUID or service data 0xFEED / 0xFEEC
+  TRACKER_DULT = 5;           // service data 0xFCB2, any other network
 }
 
 message Measurements {
@@ -52,6 +70,9 @@ message Heartbeat {
   uint32 config_hash = 8;
   uint32 tracked_devices = 9;        // fingerprints currently in the table
   string ota_status = 10;            // firmware update: progress or the last error, empty if none (0.3.2)
+  // Result of the last TRACKER_SOUND: "sound <12 hex address> ok", "... started", "... connect 13",
+  // "... no service", "... write 14", "... rejected 0x0003". Sent at once when it changes (0.4.0).
+  string action_status = 11;
 }
 
 // Frame type 0x03, on boot, on reconnect and on request (Command.REQUEST_HELLO).
@@ -114,6 +135,7 @@ message Command {
     REQUEST_HELLO = 5;   // accepted with any session value
     IDENTIFY = 6;        // blink LED for identify_s seconds
     PAIR = 7;            // connect to pair_address as central, bond and report its IRK (Enrolled)
+    TRACKER_SOUND = 8;   // connect to pair_address as central without pairing, make the tracker play a sound (0.4.0)
   }
   uint32 session = 1;
   Action action = 2;
@@ -124,7 +146,8 @@ message Command {
   uint32 enroll_timeout_s = 7;
   uint32 identify_s = 8;
   bytes pair_address = 9;       // PAIR: 6 bytes, MSB first
-  uint32 pair_address_type = 10;// PAIR: 0 public, 1 random
+  uint32 pair_address_type = 10;// PAIR and TRACKER_SOUND: 0 public, 1 random
+  TrackerNetwork tracker = 11;  // TRACKER_SOUND: network from the measurement, decides which service to try first
 }
 
 // ---------------------------------------------------------------- both directions

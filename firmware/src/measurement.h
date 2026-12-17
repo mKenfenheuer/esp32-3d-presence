@@ -22,4 +22,7 @@ struct RawMeasurement {
   char name[bleloc::kNameSize];
   bool connectable;     // only filled while names are requested
   uint16_t company_id;  // same
+  uint8_t tracker;      // bleloc::TrackerNetwork, always filled
+  bool tracker_separated;
+  uint8_t tracker_info;
 };

@@ -118,7 +118,8 @@ public sealed class DeviceSetupService(
         var names = NodeNames();
         var cutoff = DateTime.UtcNow - CandidateAge;
         return localization.Nearby
-            .Where(n => n.LastSeen >= cutoff && !n.Id.StartsWith(DeviceIds.Irk, StringComparison.Ordinal) && !IsNodeRadio(n.Id))
+            .Where(n => n.LastSeen >= cutoff && !n.Id.StartsWith(DeviceIds.Irk, StringComparison.Ordinal) && !IsNodeRadio(n.Id)
+                && !DeviceIds.IsRotatingTracker(n.Id))
             .Select(n => ToCandidate(n, names))
             .OrderByDescending(c => c.Name is not null)
             .ThenByDescending(c => c.Rssi)

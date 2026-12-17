@@ -93,7 +93,7 @@ public sealed class ScenarioDevice
     public string Kind { get; set; } = "person";
     public string? Person { get; set; }
     public string Icon { get; set; } = "mdi:cellphone";
-    /// <summary>irk | mac | ibeacon | findmy</summary>
+    /// <summary>irk | mac | ibeacon | findmy | findhub | smarttag | dult | tile</summary>
     public string Type { get; set; } = "mac";
     /// <summary>IRK (32 hex) for type irk, address (12 hex) for mac/findmy, uuid-major-minor for ibeacon.</summary>
     public string Secret { get; set; } = "";
@@ -109,6 +109,8 @@ public sealed class ScenarioDevice
     public List<ScenarioWaypoint> Path { get; set; } = [];
     /// <summary>Find My: rotate the address every n seconds (0 = never).</summary>
     public double RotateAddressSeconds { get; set; }
+    /// <summary>Trackers: away from the owner (Find Hub frame 0x41, DULT near-owner bit clear).</summary>
+    public bool Separated { get; set; } = true;
 }
 
 public sealed class ScenarioWaypoint

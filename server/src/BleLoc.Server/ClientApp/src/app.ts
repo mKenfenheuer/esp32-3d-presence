@@ -7,9 +7,14 @@ import { initHistory } from "./history";
 import { initDiagnostics } from "./diagnostics";
 import { pollTask, postJson, getJson, showError, labelCells } from "./util";
 import { initDeviceSetup } from "./device-setup";
+import { initTrackers } from "./trackers";
+
+// Inside a frame (Home Assistant app) the host keeps clear of the notch; the server marks ingress requests, this covers the rest.
+if (window.self !== window.top) document.documentElement.classList.add("embedded");
 
 const modules: Record<string, (root: HTMLElement) => Promise<void>> = {
   live: initLive,
+  trackers: initTrackers,
   editor: initEditor,
   "node-placement": initNodePlacement,
   survey: initSurvey,

@@ -5,11 +5,13 @@ from __future__ import annotations
 from typing import Any
 
 from homeassistant.components.sensor import SensorEntity, SensorStateClass
-from homeassistant.core import HomeAssistant
+from homeassistant.core import HomeAssistant, callback
+from homeassistant.helpers.device_registry import DeviceInfo
+from homeassistant.helpers.dispatcher import async_dispatcher_connect
 from homeassistant.helpers.entity_platform import AddConfigEntryEntitiesCallback
 
 from . import BleLocConfigEntry
-from .const import KIND_DEVICE, KIND_ROOM
+from .const import DOMAIN, KIND_DEVICE, KIND_ROOM, signal_connection, signal_trackers
 from .entity import BleLocEntity, setup_platform_entities
 from .hub import BleLocHub
 
@@ -44,6 +46,7 @@ async def async_setup_entry(
             KIND_ROOM: lambda hub, oid: [BleLocPersonCountSensor(hub, oid)],
         },
     )
+    async_add_entities([BleLocUnknownTrackersSensor(entry.runtime_data)])
 
 
 class BleLocRoomSensor(BleLocEntity, SensorEntity):
@@ -104,3 +107,57 @@ class BleLocPersonCountSensor(BleLocEntity, SensorEntity):
     def extra_state_attributes(self) -> dict[str, Any]:
         """Devices currently in the room."""
         return {"devices": list(self.data.get("devices") or [])}
+
+
+class BleLocUnknownTrackersSensor(SensorEntity):
+    """Foreign trackers away from their owner that stay in the house (unwanted-tracking alert)."""
+
+    _attr_has_entity_name = True
+    _attr_should_poll = False
+    _attr_translation_key = "unknown_trackers"
+    _attr_state_class = SensorStateClass.MEASUREMENT
+
+    def __init__(self, hub: BleLocHub) -> None:
+        self.hub = hub
+        self._attr_unique_id = f"{hub.server_id}_unknown_trackers"
+        self._attr_device_info = DeviceInfo(identifiers={(DOMAIN, hub.server_id)})
+
+    @property
+    def available(self) -> bool:
+        """Available while connected."""
+        return self.hub.connected
+
+    @property
+    def native_value(self) -> int:
+        """Number of alerting trackers."""
+        return sum(1 for t in self.hub.trackers if t.get("alert"))
+
+    @property
+    def extra_state_attributes(self) -> dict[str, Any]:
+        """The alerting trackers and the count of all trackers present."""
+        return {
+            "trackers": [
+                {
+                    "id": t.get("id"),
+                    "network": t.get("network"),
+                    "type": t.get("type"),
+                    "room": t.get("room_name"),
+                    "present_since": t.get("present_since"),
+                }
+                for t in self.hub.trackers
+                if t.get("alert")
+            ],
+            "present": sum(1 for t in self.hub.trackers if t.get("present")),
+        }
+
+    async def async_added_to_hass(self) -> None:
+        """Follow tracker list and connection updates."""
+        entry_id = self.hub.entry.entry_id
+        for signal in (signal_trackers(entry_id), signal_connection(entry_id)):
+            self.async_on_remove(
+                async_dispatcher_connect(self.hass, signal, self._handle_update)
+            )
+
+    @callback
+    def _handle_update(self) -> None:
+        self.async_write_ha_state()

@@ -192,3 +192,37 @@ async def test_static_frontend(hass: HomeAssistant, fake_server, config_entry, h
     for name in ("bleloc-panel.js", "styles.js", "icons.js"):
         resp = await client.get(f"/bleloc_static/{name}")
         assert resp.status == HTTPStatus.OK, name
+
+
+async def test_trackers(hass: HomeAssistant, fake_server: FakeBleLocServer, config_entry, hass_ws_client) -> None:
+    """Tracker list and sound through the panel; alert event and sensor in Home Assistant."""
+    events = []
+    hass.bus.async_listen("bleloc_unknown_tracker", events.append)
+    fake_server.trackers = [
+        {"id": "fmdn:4a0000000001", "network": "google", "type": "findhub", "alert": True, "present": True, "room_name": "Küche"},
+        {"id": "findmy:d1a2b3c4d5e6", "network": "apple", "type": "airtag", "alert": False, "present": True},
+    ]
+    await setup(hass, fake_server, config_entry)
+    await wait_for(hass, lambda: hass.states.get("sensor.ble_loc_test_unknown_trackers") is not None
+                   and hass.states.get("sensor.ble_loc_test_unknown_trackers").state == "1")
+    state = hass.states.get("sensor.ble_loc_test_unknown_trackers")
+    assert state.attributes["present"] == 2
+    assert state.attributes["trackers"][0]["room"] == "Küche"
+    assert len(events) == 1 and events[0].data["tracker_id"] == "fmdn:4a0000000001"
+
+    # The same alert fires once; a new list without it clears it.
+    hub = config_entry.runtime_data
+    hub.async_set_trackers(fake_server.trackers)
+    assert len(events) == 1
+    hub.async_set_trackers([])
+    await hass.async_block_till_done()
+    assert hass.states.get("sensor.ble_loc_test_unknown_trackers").state == "0"
+
+    client = await hass_ws_client(hass)
+    await client.send_json_auto_id({"type": "bleloc/trackers"})
+    msg = await client.receive_json()
+    assert msg["result"][1]["type"] == "airtag"
+    await client.send_json_auto_id({"type": "bleloc/tracker/sound", "tracker_id": "findmy:d1a2b3c4d5e6"})
+    msg = await client.receive_json()
+    assert msg["result"]["status"] == "started"
+    assert fake_server.sound_requests == ["findmy:d1a2b3c4d5e6"]

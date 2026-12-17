@@ -33,6 +33,9 @@ from .const import (
     signal_connection,
     signal_new,
     signal_update,
+    EVENT_UNKNOWN_TRACKER,
+    TRACKER_POLL_SECONDS,
+    signal_trackers,
 )
 
 _LOGGER = logging.getLogger(__name__)
@@ -59,6 +62,9 @@ class BleLocHub:
         self._backoff = RECONNECT_MIN
         self._area_assigned: set[str] = set()
         self._listeners: list[Callable[[dict[str, Any]], None]] = []
+        self.trackers: list[dict[str, Any]] = []
+        self._alerted: set[str] = set()
+        self._tracker_task: asyncio.Task[None] | None = None
         self._unsub_registry: list[Callable[[], None]] = []
         self._registry_debouncer = Debouncer(
             hass, _LOGGER, cooldown=2.0, immediate=False, function=self.async_push_registry
@@ -125,6 +131,9 @@ class BleLocHub:
         self._task = self.entry.async_create_background_task(
             self.hass, self._run(), name=f"bleloc websocket {self.entry.title}"
         )
+        self._tracker_task = self.entry.async_create_background_task(
+            self.hass, self._poll_trackers(), name=f"bleloc trackers {self.entry.title}"
+        )
 
     async def async_stop(self) -> None:
         """Stop the WebSocket loop."""
@@ -134,6 +143,13 @@ class BleLocHub:
         self._registry_debouncer.async_shutdown()
         if self._ws is not None and not self._ws.closed:
             await self._ws.close()
+        if self._tracker_task is not None:
+            self._tracker_task.cancel()
+            try:
+                await self._tracker_task
+            except asyncio.CancelledError:
+                pass
+            self._tracker_task = None
         if self._task is not None:
             self._task.cancel()
             try:
@@ -141,6 +157,43 @@ class BleLocHub:
             except asyncio.CancelledError:
                 pass
             self._task = None
+
+    async def _poll_trackers(self) -> None:
+        """Fetch the tracker list; fire an event when a foreign tracker starts to alert."""
+        while True:
+            if self.connected:
+                try:
+                    trackers = await self.client.async_request("GET", "/trackers")
+                except BleLocError as err:
+                    # Servers before 0.4.0 have no tracker list.
+                    _LOGGER.debug("Tracker list unavailable: %s", err)
+                else:
+                    if isinstance(trackers, list):
+                        self.async_set_trackers(trackers)
+            await asyncio.sleep(TRACKER_POLL_SECONDS)
+
+    @callback
+    def async_set_trackers(self, trackers: list[dict[str, Any]]) -> None:
+        """Store the list, fire bleloc_unknown_tracker once per alert, notify entities."""
+        self.trackers = trackers
+        alerting = {str(t.get("id")): t for t in trackers if t.get("alert")}
+        for tracker_id, tracker in alerting.items():
+            if tracker_id in self._alerted:
+                continue
+            self.hass.bus.async_fire(
+                EVENT_UNKNOWN_TRACKER,
+                {
+                    "entry_id": self.entry.entry_id,
+                    "tracker_id": tracker_id,
+                    "network": tracker.get("network"),
+                    "type": tracker.get("type"),
+                    "room": tracker.get("room_name"),
+                    "floor": tracker.get("floor_name"),
+                    "present_since": tracker.get("present_since"),
+                },
+            )
+        self._alerted = set(alerting)
+        async_dispatcher_send(self.hass, signal_trackers(self.entry.entry_id))
 
     async def _run(self) -> None:
         while True:

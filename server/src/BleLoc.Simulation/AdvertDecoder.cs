@@ -11,10 +11,14 @@ namespace BleLoc.Simulation;
 public static class AdvertDecoder
 {
     public static Measurement? Decode(byte[] address, bool randomAddress, byte[]? manufacturerData, int rssi, int? txPower,
-        IReadOnlyList<(string Id, byte[] Irk)> irks, bool reportUnresolvedRpa)
+        IReadOnlyList<(string Id, byte[] Irk)> irks, bool reportUnresolvedRpa, byte[]? serviceData = null)
     {
         var m = new Measurement { Rssi = rssi };
         var hex = Hex.Lower(address);
+        var (tracker, separated, info) = Tracker(serviceData);
+        m.Tracker = tracker;
+        m.TrackerSeparated = separated;
+        m.TrackerInfo = info;
 
         if (randomAddress && Irk.IsResolvablePrivate(address))
         {
@@ -45,6 +49,26 @@ public static class AdvertDecoder
                 m.AddressType = 1;
                 m.FindmyStatus = md[4];
                 m.FindmyKeyFragment = Google.Protobuf.ByteString.CopyFrom(md, 5, 22);
+                m.Tracker = TrackerNetwork.TrackerAppleFindmy;
+                m.TrackerSeparated = true;  // the long form, as the simulator sends it
+                m.TrackerInfo = md[4];
+                return m;
+            }
+        }
+
+        if (tracker != TrackerNetwork.TrackerNone)
+        {
+            m.Address = Google.Protobuf.ByteString.CopyFrom(address);
+            m.AddressType = randomAddress ? 1u : 0u;
+            if (randomAddress && (address[0] & 0xC0) != 0xC0)
+            {
+                m.DeviceId = tracker switch
+                {
+                    TrackerNetwork.TrackerGoogleFindhub => DeviceIds.FindHub,
+                    TrackerNetwork.TrackerSamsung => DeviceIds.SmartTag,
+                    TrackerNetwork.TrackerTile => DeviceIds.Tile,
+                    _ => DeviceIds.Dult,
+                } + hex;
                 return m;
             }
         }
@@ -62,5 +86,20 @@ public static class AdvertDecoder
             return m;
         }
         return null;
+    }
+
+    /// <summary>Tracker in the service data (16-bit UUID little-endian, then the payload), like the firmware.</summary>
+    private static (TrackerNetwork Network, bool Separated, uint Info) Tracker(byte[]? sd)
+    {
+        if (sd is not { Length: >= 3 }) return (TrackerNetwork.TrackerNone, false, 0);
+        var uuid = sd[0] | (sd[1] << 8);
+        return uuid switch
+        {
+            0xFEAA when sd[2] is 0x40 or 0x41 && sd.Length >= 23 => (TrackerNetwork.TrackerGoogleFindhub, sd[2] == 0x41, sd[2]),
+            0xFCB2 when sd.Length >= 4 => (TrackerNetwork.TrackerDult, (sd[3] & 1) == 0, sd[2]),
+            0xFD5A => (TrackerNetwork.TrackerSamsung, false, sd[2]),
+            0xFEED or 0xFEEC => (TrackerNetwork.TrackerTile, false, 0),
+            _ => (TrackerNetwork.TrackerNone, false, 0),
+        };
     }
 }

@@ -42,6 +42,13 @@ public static class ApiEndpoints
         api.MapPost("/nodes/{id}/update", UpdateNodeAsync);
         api.MapPut("/nodes/{id}/position", SetNodePositionAsync);
         api.MapPatch("/devices/{id}", UpdateDeviceAsync);
+        api.MapGet("/trackers", (TrackerService trackers) => Json(trackers.List()));
+        api.MapGet("/trackers/{id}", (string id, TrackerService trackers) => trackers.Get(id) is { } t ? Json(t) : Results.NotFound());
+        api.MapPost("/trackers/{id}/sound", async (string id, TrackerService trackers, CancellationToken ct) =>
+        {
+            var (ok, message) = await trackers.SoundAsync(id, ct);
+            return ok ? Json(new { ok = true, status = message }) : Error(message, StatusCodes.Status409Conflict);
+        });
         api.MapGet("/site", async (AppDbContext db, NodeRuntime runtime, CancellationToken ct) =>
             Json(await Services.Ui.GeometryService.LoadAsync(db, runtime, "", ct, planRoute: "/api/v1/plans/")));
         api.MapGet("/plans/{floorId}", PlanImageAsync);

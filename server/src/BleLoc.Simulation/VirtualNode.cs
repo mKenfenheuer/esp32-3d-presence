@@ -30,6 +30,7 @@ public sealed class VirtualNode : IAsyncDisposable
     private uint _bootCount;
     private DateTime _lastFlush = DateTime.UtcNow;
     private DateTime _lastHeartbeat = DateTime.MinValue;
+    private volatile bool _heartbeatNow;
     private DateTime _lastHello = DateTime.UtcNow;
     private uint _advertsSeen;
     private uint _framesSent;
@@ -57,6 +58,11 @@ public sealed class VirtualNode : IAsyncDisposable
 
     /// <summary>When set, a PAIR command fails with this reason (Enrolled.error), e.g. "connect 13".</summary>
     public string? PairError { get; set; }
+    /// <summary>Firmware version the node reports; 0.4.0 and later can make trackers play a sound.</summary>
+    public string Firmware { get; set; } = "0.1.0-sim";
+    /// <summary>Result a TRACKER_SOUND reports, after "sound &lt;address&gt; ".</summary>
+    public string SoundResult { get; set; } = "ok";
+    private volatile string _actionStatus = "";
     public List<Command> Commands { get; } = [];
 
     public void Start()
@@ -74,7 +80,8 @@ public sealed class VirtualNode : IAsyncDisposable
         if (cfg is null) return;
         if (advert.Rssi < cfg.MinRssi && cfg.MinRssi != 0) return;
         var irks = cfg.Irks.Select(k => (k.Id, k.Irk.ToByteArray())).ToList();
-        var m = AdvertDecoder.Decode(advert.Address, advert.RandomAddress, advert.ManufacturerData, (int)advert.Rssi, advert.TxPower, irks, cfg.ReportUnresolvedRpa);
+        var m = AdvertDecoder.Decode(advert.Address, advert.RandomAddress, advert.ManufacturerData, (int)advert.Rssi, advert.TxPower, irks, cfg.ReportUnresolvedRpa,
+            advert.ServiceData);
         if (m is null) return;
         if (cfg.IgnorePrefixes.Any(p => m.DeviceId.StartsWith(p, StringComparison.Ordinal))) return;
         m.AgeMs = (uint)Math.Max(0, (now - advert.Time) * 1000);
@@ -112,12 +119,14 @@ public sealed class VirtualNode : IAsyncDisposable
             if (Config is null && !Paused && !helloPending && (now - _lastHello).TotalSeconds >= 5) SendHello(0);
 
             var hbInterval = Config?.HeartbeatIntervalS is > 0 ? Config.HeartbeatIntervalS : 10;
-            if (Config is not null && !Paused && (now - _lastHeartbeat).TotalSeconds >= hbInterval)
+            if (Config is not null && !Paused && ((now - _lastHeartbeat).TotalSeconds >= hbInterval || _heartbeatNow))
             {
                 _lastHeartbeat = now;
+                _heartbeatNow = false;
                 var hb = new Heartbeat
                 {
-                    Firmware = "0.1.0-sim",
+                    Firmware = Firmware,
+                    ActionStatus = _actionStatus,
                     UptimeS = (uint)(now - _bootTime).TotalSeconds,
                     FreeHeap = 150_000,
                     WifiRssi = -55,
@@ -175,7 +184,7 @@ public sealed class VirtualNode : IAsyncDisposable
         {
             Board = "simulator",
             Chip = "virtual",
-            Firmware = "0.1.0-sim",
+            Firmware = Firmware,
             ConfigHash = ConfigHash,
             BootCount = _bootCount,
             Session = _session,
@@ -271,6 +280,21 @@ public sealed class VirtualNode : IAsyncDisposable
                         break;
                     case Command.Types.Action.EnrollStop:
                         SendAck(frame.Sequence, Ack.Types.Result.Ok);
+                        break;
+                    case Command.Types.Action.TrackerSound:
+                        // Like the firmware: connect without pairing, write the sound command, report the result.
+                        if (cmd.PairAddress.Length != 6)
+                        {
+                            SendAck(frame.Sequence, Ack.Types.Result.Invalid);
+                            break;
+                        }
+                        SendAck(frame.Sequence, Ack.Types.Result.Ok);
+                        var target = Hex.Lower(cmd.PairAddress.Span);
+                        _ = Task.Delay(300).ContinueWith(_ =>
+                        {
+                            _actionStatus = $"sound {target} {SoundResult}";
+                            _heartbeatNow = true;
+                        });
                         break;
                     case Command.Types.Action.Pair:
                         // Like the firmware: connect to the address, pair, report the IRK (empty for a fixed address).

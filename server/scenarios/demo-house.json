@@ -1040,6 +1040,47 @@
           "y": 3.0
         }
       ]
+    },
+    {
+      "id": "foreign-findhub",
+      "name": "Fremder Tracker",
+      "kind": "item",
+      "type": "findhub",
+      "secret": "4a5b6c7d8e9f",
+      "register": false,
+      "separated": true,
+      "txRefRssi": -70,
+      "advertIntervalMs": 2000,
+      "loop": false,
+      "path": [
+        {
+          "floor": "eg",
+          "x": 7.5,
+          "y": 5.5,
+          "pause": 0
+        }
+      ]
+    },
+    {
+      "id": "guest-smarttag",
+      "name": "SmartTag Gast",
+      "kind": "item",
+      "type": "smarttag",
+      "secret": "5c6d7e8f9a0b",
+      "register": false,
+      "separated": false,
+      "txRefRssi": -70,
+      "advertIntervalMs": 1000,
+      "rotateAddressSeconds": 900,
+      "loop": false,
+      "path": [
+        {
+          "floor": "eg",
+          "x": 3.0,
+          "y": 6.0,
+          "pause": 0
+        }
+      ]
     }
   ],
   "radio": {

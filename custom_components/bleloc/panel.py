@@ -9,6 +9,8 @@ the Companion app.
 
 from __future__ import annotations
 
+from urllib.parse import quote
+
 import logging
 from pathlib import Path
 from typing import Any
@@ -54,6 +56,8 @@ async def async_setup_panel_backend(hass: HomeAssistant) -> None:
         ws_setup_start,
         ws_setup_status,
         ws_setup_cancel,
+        ws_trackers,
+        ws_tracker_sound,
     ):
         websocket_api.async_register_command(hass, command)
 
@@ -370,6 +374,35 @@ async def ws_setup_cancel(hass: HomeAssistant, connection, msg: dict) -> None:
     hub = _hub(hass, msg.get("entry_id"))
     await _run(
         connection, msg, hub.client.async_request("DELETE", f"/setup/{msg['setup_id']}")
+    )
+
+
+@websocket_api.websocket_command(
+    {vol.Required("type"): "bleloc/trackers", vol.Optional("entry_id"): str}
+)
+@websocket_api.async_response
+async def ws_trackers(hass: HomeAssistant, connection, msg: dict) -> None:
+    """Trackers in and near the house (AirTag, Find Hub, SmartTag, Tile)."""
+    hub = _hub(hass, msg.get("entry_id"))
+    await _run(connection, msg, hub.client.async_request("GET", "/trackers"))
+
+
+@websocket_api.websocket_command(
+    {
+        vol.Required("type"): "bleloc/tracker/sound",
+        vol.Optional("entry_id"): str,
+        vol.Required("tracker_id"): str,
+    }
+)
+@websocket_api.require_admin
+@websocket_api.async_response
+async def ws_tracker_sound(hass: HomeAssistant, connection, msg: dict) -> None:
+    """Make a tracker away from its owner play a sound through the nearest node."""
+    hub = _hub(hass, msg.get("entry_id"))
+    await _run(
+        connection,
+        msg,
+        hub.client.async_request("POST", f"/trackers/{quote(msg['tracker_id'], safe='')}/sound"),
     )
 
 
