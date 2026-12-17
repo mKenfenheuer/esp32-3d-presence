@@ -203,6 +203,7 @@ const STRINGS = {
     suggestion_basis_both: "Worked out from {nodes} node(s) and {devices} device position(s), pulled towards the Home Assistant area.",
     suggestion_none: "No suggestion yet. The server listens to what this node hears and suggests a position after a few minutes. It gets there faster if the node's device has an area in Home Assistant.",
     suggestion_floor_unsure: "The floor is not certain yet ({pct} %).",
+    suggestion_hears: "Hears",
     accept_suggestion: "Use suggestion",
     t_suggestion: "{name} is on the map at the suggested position.",
     t_unplaced: "{name} is off the map.",
@@ -396,6 +397,7 @@ const STRINGS = {
     suggestion_basis_both: "Berechnet aus {nodes} Knoten und {devices} Gerätepositionen, in Richtung des Home-Assistant-Bereichs gewichtet.",
     suggestion_none: "Noch kein Vorschlag. Der Server wertet aus, was dieser Knoten hört, und schlägt nach einigen Minuten eine Position vor. Schneller geht es, wenn das Gerät des Knotens in Home Assistant einen Bereich hat.",
     suggestion_floor_unsure: "Das Geschoss ist noch unsicher ({pct} %).",
+    suggestion_hears: "Hört",
     accept_suggestion: "Vorschlag übernehmen",
     t_suggestion: "{name} steht an der vorgeschlagenen Position.",
     t_unplaced: "{name} ist von der Karte genommen.",
@@ -1665,9 +1667,19 @@ class BleLocPanel extends HTMLElement {
       ? t("suggestion_basis_area")
       : t(p.basis === "radio+area" ? "suggestion_basis_both" : "suggestion_basis_radio", { nodes: p.nodes, devices: p.devices });
     const unsure = p.basis !== "area" && p.floor_share < 0.8 ? ` ${t("suggestion_floor_unsure", { pct: Math.round(p.floor_share * 100) })}` : "";
+    // Strongest first: which placed nodes this node hears (or that hear it), so the user can judge the suggestion.
+    const heard = new Map();
+    for (const sig of p.signals ?? []) {
+      if (sig.direction === "device" || !sig.node_id) continue;
+      const prev = heard.get(sig.node_id);
+      if (!prev || sig.value > prev.value) heard.set(sig.node_id, sig);
+    }
+    const rows = [...heard.values()].sort((a, b) => b.value - a.value).slice(0, 5)
+      .map((sig) => [this._nodeName(sig.node_id) || sig.name, `${Math.round(sig.value)} dBm`]);
     return `<h3>${esc(t("suggestion"))}</h3>
       <p class="suggestion">${text}</p>
       <p class="hint">${basis}${unsure}</p>
+      ${rows.length ? `<dl class="signals">${rows.map(([k, v]) => `<dt>${esc(k)}</dt><dd>${esc(v)}</dd>`).join("")}</dl>` : ""}
       <div class="actions">
         <button class="action primary" data-a="accept-suggestion" data-v="${esc(n.id)}" ${this._busy ? "disabled" : ""}>${icon(I.mdiMapMarkerCheck)}${esc(t("accept_suggestion"))}</button>
         <button class="action" data-a="show-suggestion" data-v="${esc(n.id)}">${icon(I.mdiCrosshairsGps)}${esc(t("show_on_map"))}</button>

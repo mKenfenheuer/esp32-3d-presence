@@ -7,7 +7,15 @@ namespace BleLoc.Server.Services;
 /// <summary>Where a node without position probably hangs. Basis: "radio", "area" or "radio+area".</summary>
 public sealed record PlacementSuggestion(
     string NodeId, string FloorId, string FloorName, double X, double Y, string? RoomId, string? RoomName,
-    double Accuracy, double FloorShare, int Nodes, int Devices, string Basis, string? HaAreaId, DateTime UpdatedAt);
+    double Accuracy, double FloorShare, int Nodes, int Devices, string Basis, string? HaAreaId, DateTime UpdatedAt,
+    IReadOnlyList<PlacementSignal>? Signals = null);
+
+/// <summary>
+/// One signal behind a suggestion. Direction "heard": the new node received a placed node's beacon
+/// (value in dBm); "heard_by": a placed node received the new node's beacon (dBm); "device": the new
+/// node received a located device (value relative to the device's 1 m reference, in dB).
+/// </summary>
+public sealed record PlacementSignal(string Direction, string? NodeId, string? Name, string FloorId, double X, double Y, double Value, int Samples);
 
 /// <summary>
 /// Suggests a position for nodes that are not on the plan yet. It listens to what a new
@@ -147,7 +155,7 @@ public sealed class NodePlacementService(SiteModelProvider site, LiveState live,
             var previous = For(nodeId);
             if (collector is { Dirty: false } && previous is not null && previous.HaAreaId == areaId) continue;
 
-            var (anchors, nodes, devices) = collector is null ? ([], 0, 0) : Anchors(model, collector);
+            var (anchors, nodes, devices, signals) = collector is null ? ([], 0, 0, []) : Anchors(model, collector);
             var estimate = NodeLocator.Locate(model, anchors, room?.Index);
             if (estimate is null) { _suggestions.TryRemove(nodeId, out _); continue; }
 
@@ -156,22 +164,25 @@ public sealed class NodePlacementService(SiteModelProvider site, LiveState live,
             var basis = estimate.FromRadio ? room is null ? "radio" : "radio+area" : "area";
             _suggestions[nodeId] = new PlacementSuggestion(nodeId, floor.Id, floor.Name, estimate.X, estimate.Y, roomAt?.Id, roomAt?.Name,
                 estimate.Accuracy, estimate.FloorShare, estimate.FromRadio ? nodes : 0, estimate.FromRadio ? devices : 0, basis, areaId,
-                now ?? DateTime.UtcNow);
+                now ?? DateTime.UtcNow, signals);
         }
     }
 
-    private static (List<PlacementAnchor> Anchors, int Nodes, int Devices) Anchors(SiteModel model, Collector c)
+    private static (List<PlacementAnchor> Anchors, int Nodes, int Devices, List<PlacementSignal> Signals) Anchors(SiteModel model, Collector c)
     {
         var settings = model.Settings;
         var anchors = new List<PlacementAnchor>();
+        var signals = new List<PlacementSignal>();
         var nodes = new HashSet<string>();
         lock (c.Heard)
         {
             foreach (var (tx, q) in c.Heard)
             {
                 if (q.Count < 10 || !model.NodesById.TryGetValue(tx, out var n)) continue;
+                var median = CalibrationService.Median(q);
                 anchors.Add(new PlacementAnchor(n.FloorIndex, n.X, n.Y, n.Z, settings.BeaconTxRefRssi, settings.DefaultAbsorption,
-                    CalibrationService.Median(q), BeaconSigma, true, "node"));
+                    median, BeaconSigma, true, "node"));
+                signals.Add(new PlacementSignal("heard", tx, n.Name, model.Floors[n.FloorIndex].Id, n.X, n.Y, Math.Round(median, 1), q.Count));
                 nodes.Add(tx);
             }
         }
@@ -180,8 +191,10 @@ public sealed class NodePlacementService(SiteModelProvider site, LiveState live,
             foreach (var (rx, q) in c.HeardBy)
             {
                 if (q.Count < 10 || !model.NodesById.TryGetValue(rx, out var n)) continue;
+                var median = CalibrationService.Median(q);
                 anchors.Add(new PlacementAnchor(n.FloorIndex, n.X, n.Y, n.Z, settings.BeaconTxRefRssi + n.RxOffset, n.Absorption,
-                    CalibrationService.Median(q), BeaconSigma, false, "node"));
+                    median, BeaconSigma, false, "node"));
+                signals.Add(new PlacementSignal("heard_by", rx, n.Name, model.Floors[n.FloorIndex].Id, n.X, n.Y, Math.Round(median, 1), q.Count));
                 nodes.Add(rx);
             }
         }
@@ -193,12 +206,14 @@ public sealed class NodePlacementService(SiteModelProvider site, LiveState live,
                 if (bin.Gains.Count < 3 || fi >= model.Floors.Count) continue;
                 // More samples at one spot narrow the error, up to a factor of two.
                 var sigma = DeviceSigma / Math.Min(2, Math.Sqrt(bin.Gains.Count / 3.0));
-                anchors.Add(new PlacementAnchor(fi, bin.SumX / bin.Count, bin.SumY / bin.Count, model.Floors[fi].Elevation + settings.CarryHeight,
-                    0, settings.DefaultAbsorption, CalibrationService.Median(bin.Gains), sigma, true, "device"));
+                var (bx, by, gain) = (bin.SumX / bin.Count, bin.SumY / bin.Count, CalibrationService.Median(bin.Gains));
+                anchors.Add(new PlacementAnchor(fi, bx, by, model.Floors[fi].Elevation + settings.CarryHeight,
+                    0, settings.DefaultAbsorption, gain, sigma, true, "device"));
+                signals.Add(new PlacementSignal("device", null, null, model.Floors[fi].Id, Math.Round(bx, 1), Math.Round(by, 1), Math.Round(gain, 1), bin.Gains.Count));
                 devices++;
             }
             c.Dirty = false;
         }
-        return (anchors, nodes.Count, devices);
+        return (anchors, nodes.Count, devices, signals);
     }
 }

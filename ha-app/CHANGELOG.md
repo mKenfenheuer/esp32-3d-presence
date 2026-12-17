@@ -2,6 +2,7 @@
 
 ## 0.7.1
 
+- The position suggestion lists the five placed nodes the new node hears best, with their level, so a wrong suggestion can be traced. `GET /api/v1/placement` returns all signals behind a suggestion as `signals`.
 - Nodes that are not on the map keep their name after a server restart. Before, the web UI and Home Assistant showed their id until the next rename.
 - No new node firmware; the nodes stay on 0.4.0.
 
