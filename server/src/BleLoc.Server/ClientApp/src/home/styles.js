@@ -1,4 +1,4 @@
-// Styles of <bleloc-panel>. They follow the Home Assistant network visualizer
+// Styles of <bleloc-home>, the home screen of the web UI (formerly the Home Assistant panel). They follow the Home Assistant network visualizer
 // and Digital Twin panels: HA theme variables only, a 56 px app header, a
 // sidebar with segmented tabs, floating cards and controls on the canvas and a
 // details pane on the right. On narrow screens sidebar and details overlay the map.
@@ -28,6 +28,9 @@ export const STYLES = `
   --bl-room: var(--card-background-color, #fff);
 }
 :host([dark]) { color-scheme: dark; --bl-wall: #d4d4d8; }
+/* In the web UI the page header carries the menu and the title; the element fills the space below it. */
+:host([standalone]) { height: 100%; }
+:host([standalone]) ha-menu-button, :host([standalone]) .menu-fallback, :host([standalone]) .main-title { display: none !important; }
 * { box-sizing: border-box; }
 svg { width: 24px; height: 24px; fill: currentColor; flex: none; }
 button:focus-visible, input:focus-visible, select:focus-visible { outline: 2px solid var(--primary-color); outline-offset: 2px; }
@@ -213,6 +216,17 @@ section { border-bottom: 1px solid var(--divider-color); }
 .m-room.occupied { fill: color-mix(in srgb, var(--primary-color) 14%, var(--bl-room)); }
 .m-room.plan.occupied { fill: color-mix(in srgb, var(--primary-color) 18%, transparent); }
 .m-wall { stroke: var(--bl-wall); stroke-width: 3px; stroke-linecap: round; vector-effect: non-scaling-stroke; }
+/* Digital Twin plan: walls in their real thickness, openings, shapes, treads, columns and labels. */
+.m-twall { stroke: var(--bl-wall); stroke-linecap: square; }
+.m-window { stroke: var(--bl-room); }
+.m-window-pane { stroke: var(--bl-wall); stroke-width: 1.5px; vector-effect: non-scaling-stroke; }
+.m-door { stroke: var(--bl-wall); stroke-width: 1.5px; vector-effect: non-scaling-stroke; }
+.m-door-arc { fill: none; stroke: var(--secondary-text-color); stroke-width: 1px; stroke-dasharray: 4 3; vector-effect: non-scaling-stroke; }
+.m-shape { fill: color-mix(in srgb, var(--secondary-text-color) 8%, transparent); stroke: var(--secondary-text-color); stroke-width: 1px; vector-effect: non-scaling-stroke; }
+.m-shape.opening { fill: color-mix(in srgb, var(--secondary-text-color) 14%, transparent); stroke-dasharray: 6 5; }
+.m-tread { stroke: var(--secondary-text-color); stroke-width: 1px; vector-effect: non-scaling-stroke; }
+.m-column { fill: var(--bl-wall); }
+.m-label { fill: var(--secondary-text-color); text-anchor: middle; dominant-baseline: middle; }
 .m-zone { fill: none; stroke: var(--secondary-text-color); stroke-width: 1.5px; stroke-dasharray: 6 5; vector-effect: non-scaling-stroke; }
 .m-unc { fill: color-mix(in srgb, var(--bl-device-color) 12%, transparent); stroke: color-mix(in srgb, var(--bl-device-color) 45%, transparent);
   stroke-width: 1.5px; stroke-dasharray: 4 4; vector-effect: non-scaling-stroke; }

@@ -15,7 +15,9 @@ public sealed class LiveMapTests(ServerFixture server)
     {
         const string device = "keys-max";
         var page = await server.NewPageAsync(mobile);
-        await Expect(page.Locator("[data-module=live][data-ready=true]")).ToBeAttachedAsync();
+        await Expect(page.Locator("bleloc-home")).ToBeAttachedAsync();
+        // On a phone the lists sit in the sidebar over the map.
+        if (mobile) await page.Locator("bleloc-home [data-a=sidebar]").ClickAsync();
         await Expect(page.GetByTestId($"device-item-{device}")).ToBeVisibleAsync();
 
         // Timestamp at which the server publishes the new room for the device.
@@ -32,8 +34,8 @@ public sealed class LiveMapTests(ServerFixture server)
             var teleported = clock.Elapsed.TotalSeconds;
 
             await page.WaitForFunctionAsync(
-                "([id, name]) => document.querySelector(`[data-testid=device-room-${id}]`)?.textContent === name",
-                new object[] { device, roomName },
+                "([id, room]) => document.querySelector('bleloc-home')?.shadowRoot?.querySelector(`[data-testid=device-item-${id}]`)?.dataset.room === room",
+                new object[] { device, roomId },
                 new() { PollingInterval = 20, Timeout = 30_000 });
             var shown = clock.Elapsed.TotalSeconds;
             var publishedAt = await published.Task.WaitAsync(TimeSpan.FromSeconds(1));
@@ -44,7 +46,8 @@ public sealed class LiveMapTests(ServerFixture server)
             if (!mobile)
             {
                 await Expect(page.GetByTestId($"device-dot-{device}")).ToHaveAttributeAsync("data-room", roomId);
-                await Expect(page.GetByTestId($"room-{roomId}")).ToHaveClassAsync(new System.Text.RegularExpressions.Regex("occupied|map-room"));
+                await Expect(page.GetByTestId($"room-{roomId}")).ToHaveClassAsync(new System.Text.RegularExpressions.Regex("m-room"));
+                await Expect(page.GetByTestId($"device-item-{device}")).ToContainTextAsync(roomName);
             }
         }
         finally

@@ -1,10 +1,11 @@
-// <bleloc-panel>: the BLE-Loc page in the Home Assistant sidebar.
+// <bleloc-home>: the home screen of the BLE-Loc web UI. It started as the
+// BLE-Loc page in the Home Assistant sidebar; home.ts gives it a `hass`-like
+// adapter, so the commands below (bleloc/*) map onto /ui/api of the server.
 //
 // Layout and look follow the HA network visualizer: app header with menu
 // button, filter toggle, title and a pill selector (here: the floor), a
 // sidebar with segmented tabs, lists and switches, the map with an alert card
 // on top and a zoom column at the bottom left, and a details pane on the right.
-// All data comes through the integration's WebSocket commands (bleloc/*).
 
 import { STYLES } from "./styles.js";
 import * as I from "./icons.js";
@@ -26,7 +27,7 @@ const STRINGS = {
     loading: "Loading…",
     load_error: "BLE-Loc could not be loaded: {error}",
     no_entry: "No BLE-Loc server is set up. Add the integration first.",
-    no_floors: "There is no floor yet. Create floors and rooms in the BLE-Loc web UI.",
+    no_floors: "There is no floor yet. Create floors and rooms on the Floor plan page.",
     tab_devices: "Devices",
     tab_nodes: "Nodes",
     tab_trackers: "Trackers",
@@ -147,7 +148,6 @@ const STRINGS = {
     edit_hint: "Drag nodes to move them. Drag a node from the list onto the map to place it.",
     place_hint: "Tap the map where {name} hangs.",
     done: "Done",
-    cancel: "Cancel",
     tab_overview: "Overview",
     tab_position: "Position",
     online: "Online",
@@ -174,7 +174,6 @@ const STRINGS = {
     f_last_seen: "Last seen",
     f_id: "ID",
     f_address: "Address",
-    f_person: "Person",
     f_accuracy: "Accuracy",
     f_confidence: "Confidence",
     f_x: "X (m)",
@@ -212,7 +211,7 @@ const STRINGS = {
     loading: "Wird geladen …",
     load_error: "BLE-Loc konnte nicht geladen werden: {error}",
     no_entry: "Es ist kein BLE-Loc-Server eingerichtet. Füge zuerst die Integration hinzu.",
-    no_floors: "Es gibt noch keine Etage. Lege Etagen und Räume in der BLE-Loc-Weboberfläche an.",
+    no_floors: "Es gibt noch keine Etage. Lege Etagen und Räume auf der Seite Grundriss an.",
     tab_devices: "Geräte",
     tab_nodes: "Knoten",
     tab_trackers: "Tracker",
@@ -333,7 +332,6 @@ const STRINGS = {
     edit_hint: "Ziehe Knoten, um sie zu verschieben. Ziehe einen Knoten aus der Liste auf die Karte, um ihn zu platzieren.",
     place_hint: "Tippe auf die Stelle der Karte, an der {name} hängt.",
     done: "Fertig",
-    cancel: "Abbrechen",
     tab_overview: "Übersicht",
     tab_position: "Position",
     online: "Online",
@@ -360,7 +358,6 @@ const STRINGS = {
     f_last_seen: "Zuletzt gesehen",
     f_id: "ID",
     f_address: "Adresse",
-    f_person: "Person",
     f_accuracy: "Genauigkeit",
     f_confidence: "Konfidenz",
     f_x: "X (m)",
@@ -950,9 +947,9 @@ class BleLocPanel extends HTMLElement {
     </section>`;
   }
 
-  _item({ kind, id, name, secondary, count, countClass = "", ring, path, status, dashed, draggable }) {
+  _item({ kind, id, name, secondary, count, countClass = "", ring, path, status, dashed, draggable, room }) {
     const selected = this._selected?.kind === kind && this._selected?.id === id;
-    return `<button class="item ${selected ? "selected" : ""}" data-a="select" data-kind="${kind}" data-v="${esc(id)}" ${draggable ? 'data-drag="1"' : ""}>
+    return `<button class="item ${selected ? "selected" : ""}" data-a="select" data-kind="${kind}" data-v="${esc(id)}" data-testid="${kind}-item-${esc(id)}" ${room ? `data-room="${esc(room)}"` : ""} ${draggable ? 'data-drag="1"' : ""}>
       <span class="ring ${dashed ? "dashed" : ""}" style="--ring:${ring}">${icon(path)}${status ? `<span class="status" style="background:${status}"></span>` : ""}</span>
       <span class="text"><span>${esc(name)}</span>${secondary ? `<span class="secondary">${esc(secondary)}</span>` : ""}</span>
       ${count ? `<span class="count ${countClass}">${esc(count)}</span>` : ""}
@@ -973,6 +970,7 @@ class BleLocPanel extends HTMLElement {
         path: DEVICE_ICONS[d.icon] ?? I.mdiCellphone,
         status: d.home ? "var(--bl-good-color)" : "var(--bl-unknown-color)",
         dashed: !d.home,
+        room: d.home ? d.room_id : null,
       });
     const here = devices.filter((d) => d.home && d.floor_id === this._floorId);
     const other = devices.filter((d) => d.home && d.floor_id !== this._floorId);
@@ -1258,6 +1256,21 @@ class BleLocPanel extends HTMLElement {
   // -- map
 
   _bounds(floor) {
+    const d = floor.drawing;
+    if (d) {
+      const pts = [
+        ...(d.walls ?? []).flatMap((w) => [[w.x1, w.y1], [w.x2, w.y2]]),
+        ...(d.shapes ?? []).flatMap((s) => s.points ?? []),
+        ...(d.columns ?? []).map((c) => [c.x, c.y]),
+      ];
+      if (pts.length) {
+        const xs = pts.map((p) => p[0]);
+        const ys = pts.map((p) => p[1]);
+        const x = Math.min(...xs);
+        const y = Math.min(...ys);
+        return { x, y, w: Math.max(1, Math.max(...xs) - x), h: Math.max(1, Math.max(...ys) - y) };
+      }
+    }
     if (floor.width > 0 && floor.depth > 0) return { x: 0, y: 0, w: floor.width, h: floor.depth };
     const pts = (floor.rooms ?? []).flatMap((r) => r.polygon ?? []);
     if (!pts.length) return { x: 0, y: 0, w: 10, h: 10 };
@@ -1365,23 +1378,94 @@ class BleLocPanel extends HTMLElement {
         `<image class="m-plan" href="${esc(signed)}" x="0" y="0" width="${floor.plan.width}" height="${floor.plan.height}" preserveAspectRatio="none"></image>`
       );
     }
+    const drawing = floor.drawing;
     for (const room of floor.rooms ?? []) {
       if (!room.polygon?.length) continue;
       const occupied = this._room(room.id)?.occupied;
       const points = room.polygon.map((p) => p.join(",")).join(" ");
-      parts.push(`<polygon class="m-room ${hasPlan ? "plan" : ""} ${occupied ? "occupied" : ""}" points="${points}"></polygon>`);
+      parts.push(`<polygon class="m-room ${hasPlan ? "plan" : ""} ${occupied ? "occupied" : ""}" data-testid="room-${esc(room.id)}" points="${points}"></polygon>`);
     }
-    for (const zone of floor.zones ?? []) {
-      if (!zone.polygon?.length) continue;
-      parts.push(`<polygon class="m-zone" points="${zone.polygon.map((p) => p.join(",")).join(" ")}"></polygon>`);
-    }
-    for (const w of floor.walls ?? []) {
-      parts.push(`<line class="m-wall" x1="${w.x1}" y1="${w.y1}" x2="${w.x2}" y2="${w.y2}"></line>`);
+    if (drawing) {
+      parts.push(this._twinSvg(drawing));
+    } else {
+      for (const zone of floor.zones ?? []) {
+        if (!zone.polygon?.length) continue;
+        parts.push(`<polygon class="m-zone" points="${zone.polygon.map((p) => p.join(",")).join(" ")}"></polygon>`);
+      }
+      for (const w of floor.walls ?? []) {
+        parts.push(`<line class="m-wall" x1="${w.x1}" y1="${w.y1}" x2="${w.x2}" y2="${w.y2}"></line>`);
+      }
     }
     if (this._toggles.uncertainty) {
       for (const d of this._devicesOnFloor()) {
         if (d.uncertainty > 0) parts.push(`<circle class="m-unc" cx="${d.x}" cy="${d.y}" r="${d.uncertainty}"></circle>`);
       }
+    }
+    return parts.join("");
+  }
+
+  /** The Digital Twin plan of a floor: shapes, walls with their thickness, doors with their swing, windows, columns and labels (metres). */
+  _twinSvg(d) {
+    const parts = [];
+    const pts = (list) => list.map((p) => `${p[0]},${p[1]}`).join(" ");
+    const lerp = (a, b, t) => [a[0] + (b[0] - a[0]) * t, a[1] + (b[1] - a[1]) * t];
+    for (const shape of d.shapes ?? []) {
+      if ((shape.points?.length ?? 0) < 3) continue;
+      parts.push(`<polygon class="m-shape ${esc(shape.kind)}" points="${pts(shape.points)}"></polygon>`);
+      // Stairs: treads across the run, which starts at the first edge, like Digital Twin draws them.
+      if (shape.kind === "stairs" && shape.points.length === 4) {
+        const [a, b, c, e] = shape.points;
+        const run = Math.hypot(e[0] - a[0], e[1] - a[1]);
+        const steps = Math.max(2, Math.round(run / 0.28));
+        for (let i = 1; i < steps; i++) {
+          const p = lerp(a, e, i / steps);
+          const q = lerp(b, c, i / steps);
+          parts.push(`<line class="m-tread" x1="${p[0]}" y1="${p[1]}" x2="${q[0]}" y2="${q[1]}"></line>`);
+        }
+      }
+    }
+    for (const w of d.walls ?? []) {
+      parts.push(`<line class="m-twall" x1="${w.x1}" y1="${w.y1}" x2="${w.x2}" y2="${w.y2}" stroke-width="${Math.max(w.thickness, 0.06)}"></line>`);
+    }
+    for (const o of d.windows ?? []) {
+      const t = Math.max(o.thickness, 0.06);
+      parts.push(`<line class="m-window" x1="${o.x1}" y1="${o.y1}" x2="${o.x2}" y2="${o.y2}" stroke-width="${t}"></line>`);
+      parts.push(`<line class="m-window-pane" x1="${o.x1}" y1="${o.y1}" x2="${o.x2}" y2="${o.y2}"></line>`);
+    }
+    for (const o of d.doors ?? []) {
+      const len = Math.hypot(o.x2 - o.x1, o.y2 - o.y1) || 1;
+      const ux = (o.x2 - o.x1) / len;
+      const uy = (o.y2 - o.y1) / len;
+      const side = o.swing < 0 ? -1 : 1;
+      const nx = -uy * side;
+      const ny = ux * side;
+      if (o.kind === "sliding" || o.kind === "garage") {
+        parts.push(`<line class="m-door" x1="${o.x1}" y1="${o.y1}" x2="${o.x2}" y2="${o.y2}"></line>`);
+        continue;
+      }
+      // One leaf from the hinge, or two half leaves for a double door; each with its quarter arc.
+      const leaves = o.kind === "double"
+        ? [[[o.x1, o.y1], [ux, uy], len / 2], [[o.x2, o.y2], [-ux, -uy], len / 2]]
+        : o.hinge === "end"
+          ? [[[o.x2, o.y2], [-ux, -uy], len]]
+          : [[[o.x1, o.y1], [ux, uy], len]];
+      for (const [h, u, r] of leaves) {
+        const open = [h[0] + nx * r, h[1] + ny * r];
+        const closed = [h[0] + u[0] * r, h[1] + u[1] * r];
+        const sweep = (u[0] * ny - u[1] * nx) > 0 ? 1 : 0;
+        parts.push(`<line class="m-door" x1="${h[0]}" y1="${h[1]}" x2="${open[0]}" y2="${open[1]}"></line>`);
+        parts.push(`<path class="m-door-arc" d="M ${closed[0]} ${closed[1]} A ${r} ${r} 0 0 ${sweep} ${open[0]} ${open[1]}"></path>`);
+      }
+    }
+    for (const c of d.columns ?? []) {
+      parts.push(
+        c.shape === "square"
+          ? `<rect class="m-column" x="${c.x - c.size / 2}" y="${c.y - c.size / 2}" width="${c.size}" height="${c.size}"></rect>`
+          : `<circle class="m-column" cx="${c.x}" cy="${c.y}" r="${c.size / 2}"></circle>`
+      );
+    }
+    for (const l of d.labels ?? []) {
+      parts.push(`<text class="m-label" x="${l.x}" y="${l.y}" font-size="${l.size}">${esc(l.text)}</text>`);
     }
     return parts.join("");
   }
@@ -1403,7 +1487,7 @@ class BleLocPanel extends HTMLElement {
       const [cx, cy] = this._toScreen(d.x, d.y);
       const selected = sel?.kind === "device" && sel.id === d.id;
       const path = DEVICE_ICONS[d.icon] ?? I.mdiCellphone;
-      parts.push(`<g class="device ${this._placing ? "dim" : ""}" data-device="${esc(d.id)}" role="button" tabindex="0" aria-label="${esc(d.name)}">
+      parts.push(`<g class="device ${this._placing ? "dim" : ""}" data-device="${esc(d.id)}" data-testid="device-dot-${esc(d.id)}" data-room="${esc(d.room_id ?? "")}" role="button" tabindex="0" aria-label="${esc(d.name)}">
         <title>${esc(d.name)}</title>
         ${selected ? `<circle class="selection" cx="${cx}" cy="${cy}" r="24"></circle>` : ""}
         <circle class="disc" cx="${cx}" cy="${cy}" r="18" stroke="var(--bl-device-color)"></circle>
@@ -2559,4 +2643,4 @@ class BleLocPanel extends HTMLElement {
   }
 }
 
-if (!customElements.get("bleloc-panel")) customElements.define("bleloc-panel", BleLocPanel);
+if (!customElements.get("bleloc-home")) customElements.define("bleloc-home", BleLocPanel);

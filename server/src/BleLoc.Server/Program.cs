@@ -122,6 +122,7 @@ public partial class Program
         builder.Services.AddScoped<NodeProvisioningService>();
         builder.Services.AddSingleton<IMeasurementObserver>(sp => sp.GetRequiredService<CalibrationService>());
         builder.Services.AddSingleton<TrackerService>();
+        builder.Services.AddSingleton<TwinService>();
         builder.Services.AddSingleton<IMeasurementObserver>(sp => sp.GetRequiredService<TrackerService>());
         AddHosted<DbWorkQueue>(builder.Services);
         AddHosted<UdpTransport>(builder.Services);

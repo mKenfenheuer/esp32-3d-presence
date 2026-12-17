@@ -1,14 +1,27 @@
 @model List<Floor>
 @{
     ViewData["Title"] = "Grundriss";
+    var twin = ViewBag.Twin as BleLoc.Server.Services.TwinStatus;
 }
-<div class="grid gap-4 lg:grid-cols-[1fr_22rem]">
+<div class="grid gap-4 @(twin is null ? "lg:grid-cols-[1fr_22rem]" : "")">
     <section class="card">
         <h1 class="h1 mb-3">Etagen</h1>
-        <p class="muted mb-3">Alle Etagen teilen ein Koordinatensystem in Metern. Der Garten ist eine eigene Etage auf Ebene 0, verbunden über eine Durchgangszone.</p>
+        @if (twin is not null)
+        {
+            <div class="alert-info mb-3" data-testid="twin-owned">
+                Die Etagen, Räume, Wände und Treppen kommen aus <strong>Digital Twin</strong> in Home Assistant. Jede Etage dort wird hier eine Etage;
+                Ebenen, die höchstens 50 cm auseinander liegen (Erdgeschoss, Garage), bilden zusammen eine. Ändere den Grundriss in Digital Twin,
+                BLE-Loc übernimmt ihn beim Speichern@(twin.ImportedAt is { } at ? $" (zuletzt {at.ToLocalTime():dd.MM. HH:mm})" : "").
+                Knoten platzierst du auf der Live-Karte über den Stift.
+            </div>
+        }
+        else
+        {
+            <p class="muted mb-3">Alle Etagen teilen ein Koordinatensystem in Metern. Der Garten ist eine eigene Etage auf Ebene 0, verbunden über eine Durchgangszone.</p>
+        }
         <div class="overflow-x-auto">
             <table class="data-table" data-testid="floor-table">
-                <thead><tr><th>Name</th><th>ID</th><th>Ebene</th><th>Höhe</th><th>Räume</th><th>Plan</th><th></th></tr></thead>
+                <thead><tr><th>Name</th><th>ID</th><th>Ebene</th><th>Höhe</th><th>Räume</th><th>@(twin is null ? "Plan" : "Wände")</th><th></th></tr></thead>
                 <tbody>
                 @foreach (var f in Model)
                 {
@@ -18,14 +31,21 @@
                         <td>@f.Level</td>
                         <td>@f.Elevation.ToString("0.0#") m</td>
                         <td>@f.Rooms.Count</td>
-                        <td>@(f.PlanImage is null ? "–" : $"{f.PlanWidthPx}×{f.PlanHeightPx}")</td>
-                        <td class="text-right"><a asp-action="Edit" asp-route-id="@f.Id" class="btn-secondary btn-sm" data-testid="edit-floor-@f.Id">Bearbeiten</a></td>
+                        <td>@(twin is not null ? f.Walls.Count.ToString() : f.PlanImage is null ? "–" : $"{f.PlanWidthPx}×{f.PlanHeightPx}")</td>
+                        <td class="text-right">
+                            @if (twin is null)
+                            {
+                                <a asp-action="Edit" asp-route-id="@f.Id" class="btn-secondary btn-sm" data-testid="edit-floor-@f.Id">Bearbeiten</a>
+                            }
+                        </td>
                     </tr>
                 }
                 </tbody>
             </table>
         </div>
     </section>
+    @if (twin is null)
+    {
     <section class="card">
         <h2 class="h2 mb-3">Neue Etage</h2>
         <form asp-action="Create" method="post" class="space-y-3" data-testid="floor-create">
@@ -41,4 +61,5 @@
             <button class="btn-primary" type="submit">Anlegen</button>
         </form>
     </section>
+    }
 </div>

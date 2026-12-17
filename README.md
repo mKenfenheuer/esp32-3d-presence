@@ -66,6 +66,8 @@ This repository is an app repository and a Marketplace (formerly HACS) repositor
 
 A node that already has Wi-Fi, for example from an Improv Wi-Fi app, announces itself via mDNS as `_bleloc-node._tcp.local` and is offered the same way. Details: [ha-app/DOCS.md](ha-app/DOCS.md#adding-nodes).
 
+**Digital Twin:** with the [Digital Twin](https://github.com/mKenfenheuer/ha-digital-twin) integration loaded, its layout provides the floor plans, and Digital Twin shows the located devices live. Details: [ha-app/DOCS.md](ha-app/DOCS.md#digital-twin).
+
 Entities per device: `device_tracker`, room sensor with x/y/z, uncertainty and confidence as attributes, floor sensor. Per room: occupancy and number of persons. Per node: connectivity.
 
 ## Tests

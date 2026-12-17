@@ -138,6 +138,8 @@ class FakeBleLocServer:
         self.registry_pushes: list[dict[str, Any]] = []
         self.trackers: list[dict[str, Any]] = []
         self.sound_requests: list[str] = []
+        self.twin_requests: list[tuple[str, Any]] = []
+        self.twin: dict[str, Any] = {"active": False, "revision": None, "origin": None, "floors": []}
         app = web.Application()
         app.router.add_get("/api/v1/info", self._info)
         app.router.add_get("/api/v1/state", self._state)
@@ -157,6 +159,7 @@ class FakeBleLocServer:
         app.router.add_route("*", "/api/v1/setup/{id}", self._setup_one)
         app.router.add_get("/api/v1/trackers", self._trackers)
         app.router.add_post("/api/v1/trackers/{id}/sound", self._tracker_sound)
+        app.router.add_route("*", "/api/v1/twin", self._twin)
         self.server = TestServer(app, host="127.0.0.1")
 
     @property
@@ -181,6 +184,24 @@ class FakeBleLocServer:
             return web.Response(status=401)
         self.sound_requests.append(request.match_info["id"])
         return web.json_response({"ok": True, "status": "started"})
+
+    async def _twin(self, request: web.Request) -> web.Response:
+        """Digital Twin import: each level becomes a floor named after it."""
+        if not self._authorized(request):
+            return web.Response(status=401)
+        body = await request.json() if request.method == "PUT" else None
+        self.twin_requests.append((request.method, body))
+        if request.method == "PUT":
+            self.twin = {
+                "active": True,
+                "revision": body["revision"],
+                "origin": {"x": -300, "y": -100},
+                "floors": [
+                    {"id": "eg", "level_id": lvl["id"], "name": lvl["name"]}
+                    for lvl in body["levels"][:1]
+                ],
+            }
+        return web.json_response(self.twin)
 
     async def _info(self, request: web.Request) -> web.Response:
         if not self._authorized(request):

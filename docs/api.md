@@ -12,6 +12,8 @@ Authorization: Bearer <api key>
 
 The WebSocket endpoint accepts the same header. Clients that cannot set headers may pass `?access_token=<api key>` instead. Invalid keys get HTTP 401.
 
+The web UI reaches the same routes under `/ui/api/...` with its login cookie or through Home Assistant ingress instead of a key. Requests that change data there need the header `RequestVerificationToken` from `meta[name=csrf-token]` of the page, and WebSocket connections must come from the same origin.
+
 ## REST
 
 | Method | Path | Result |
@@ -39,6 +41,9 @@ The WebSocket endpoint accepts the same header. Clients that cannot set headers 
 | DELETE | `/api/v1/setup/{id}` | `{"ok": true}` |
 | PUT | `/api/v1/ha/registry` | `{"ok": true, "floors": 3, "areas": 12}` |
 | GET | `/api/v1/ha/registry` | floors and areas last sent by Home Assistant |
+| GET | `/api/v1/twin` | `TwinStatus` |
+| PUT | `/api/v1/twin` | `TwinStatus` |
+| DELETE | `/api/v1/twin` | `TwinStatus` |
 
 ### Adopt a node
 
@@ -97,6 +102,10 @@ A `SetupCandidate` is a device the nodes received in the last 45 s that BLE-Loc 
 ### Floors and areas of Home Assistant
 
 The integration sends `PUT /api/v1/ha/registry` with `{"floors": [{"floor_id", "name", "level", "icon"}], "areas": [{"area_id", "name", "floor_id", "icon"}]}` at setup, after each reconnect and two seconds after a floor or area changes in Home Assistant. The server keeps the lists in `ha-registry.json` in its data folder and offers them as selects for the HA floor of a floor and the HA area of a room. Without a registry the web UI shows text fields.
+
+### Floor plans from Digital Twin
+
+`PUT /api/v1/twin` takes `{"revision", "levels": [{"id", "name", "kind", "floor_id", "elevation", "height", "elements"}]}` in Digital Twin's units (centimetres) and replaces the server's floors, rooms, walls and zones with the imported storeys. The answer is a `TwinStatus`: `{"active", "revision", "origin": {"x", "y"}, "floors": [{"id", "level_id", "name"}], "imported_at"}`. A BLE-Loc position in metres maps back to Digital Twin as `x_cm = origin.x + x * 100`, likewise for `y`. While `active` is true, the floor plan editor refuses changes. `DELETE /api/v1/twin` hands the floors back to the editor; they stay as imported. A layout without any usable storey answers HTTP 422.
 
 ## WebSocket
 

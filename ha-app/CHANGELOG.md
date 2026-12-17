@@ -1,5 +1,15 @@
 # Changelog
 
+## 0.5.0
+
+- One web UI: the BLE-Loc page of the integration and its sidebar entry are gone. The app's web UI opens from the sidebar entry **BLE-Loc** and starts with the live map that page had: floors, devices, nodes and trackers, the details pane, placing nodes by drag and drop and adding devices by name. The other tabs stay as before. In the Companion app the page uses the mobile layout.
+- Digital Twin provides the floor plans: with the Digital Twin integration loaded, the BLE-Loc integration sends its layout to the server at start and after every save. Each storey becomes a BLE-Loc floor with its rooms, Home Assistant areas, walls with their thickness, doors, windows and stairs. Gardens and roofs stay out. The floor plan editor becomes read-only while Digital Twin owns the plans.
+- The live map draws the Digital Twin plan per floor, with walls, doors, windows, stairs and furniture, and only the BLE-Loc devices, nodes and trackers on top.
+- Nodes of a replaced floor move into the Digital Twin room with the same area, at the same relative position. Check their positions on the map after the first import.
+- New WebSocket command `bleloc/twin/subscribe` in Home Assistant: Digital Twin shows the located devices live in its 2D and 3D views. Needs a Digital Twin version with the BLE-Loc layer.
+- New API endpoints: `GET`, `PUT` and `DELETE /api/v1/twin`. The web UI uses the API under `/ui/api` with its login.
+- No new node firmware; the nodes stay on 0.4.0.
+
 ## 0.4.0
 
 - Tracker section: BLE-Loc recognises AirTags and other Find My accessories, Google "Find Hub" trackers, Samsung SmartTags, Tile and trackers that follow the DULT standard of Apple and Google. The Home Assistant page has a third tab *Tracker*, the web UI a *Tracker* page. Both show whether a tracker is near its owner or separated from it, which room it is in and how long it has been in the house. Your own registered tags are marked as such.

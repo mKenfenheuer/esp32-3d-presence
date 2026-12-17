@@ -27,13 +27,34 @@ public sealed record ZoneRequest(string FloorId, string Kind, string? Name, doub
 public sealed record ScaleRequest(string FloorId, double X1, double Y1, double X2, double Y2, double Distance);
 public sealed record DeleteElementRequest(string FloorId, string Kind, string Id);
 
-public sealed class FloorPlanController(AppDbContext db, SiteModelProvider site, IOptions<BleLocOptions> options) : UiController
+public sealed class FloorPlanController(AppDbContext db, SiteModelProvider site, IOptions<BleLocOptions> options, TwinService twin) : UiController
 {
+    private const string TwinOwned = "Die Grundrisse kommen aus Digital Twin. Ändere Etagen, Räume und Wände dort; BLE-Loc übernimmt sie beim Speichern.";
+
+    /// <summary>While Digital Twin owns the floor plans, only the overview is open; every change goes through Digital Twin.</summary>
+    public override async Task OnActionExecutionAsync(Microsoft.AspNetCore.Mvc.Filters.ActionExecutingContext context, Microsoft.AspNetCore.Mvc.Filters.ActionExecutionDelegate next)
+    {
+        var action = (string?)context.RouteData.Values["action"];
+        if (twin.Active && action != nameof(Index))
+        {
+            var json = Request.HasJsonContentType() || Request.Headers.Accept.ToString().Contains("application/json");
+            if (json) context.Result = JsonError(TwinOwned, 409);
+            else
+            {
+                TempData["Error"] = TwinOwned;
+                context.Result = RedirectToAction(nameof(Index));
+            }
+            return;
+        }
+        await next();
+    }
+
     private static readonly string[] ImageExtensions = [".png", ".jpg", ".jpeg", ".gif", ".webp", ".svg"];
 
     public async Task<IActionResult> Index(CancellationToken ct)
     {
-        var floors = await db.Floors.AsNoTracking().Include(f => f.Rooms).OrderBy(f => f.Level).ThenBy(f => f.SortOrder).ThenBy(f => f.Name).ToListAsync(ct);
+        var floors = await db.Floors.AsNoTracking().Include(f => f.Rooms).Include(f => f.Walls).OrderBy(f => f.Level).ThenBy(f => f.SortOrder).ThenBy(f => f.Name).ToListAsync(ct);
+        ViewBag.Twin = twin.Active ? await twin.StatusAsync(ct) : null;
         return View(floors);
     }
 

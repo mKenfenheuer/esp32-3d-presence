@@ -2,6 +2,7 @@
   "domain": "bleloc",
   "name": "BLE-Loc",
   "after_dependencies": [
+    "digital_twin",
     "hassio"
   ],
   "bluetooth": [
@@ -17,10 +18,7 @@
   "config_flow": true,
   "dependencies": [
     "bluetooth_adapters",
-    "frontend",
-    "http",
     "network",
-    "panel_custom",
     "websocket_api"
   ],
   "documentation": "https://github.com/mKenfenheuer/esp32-3d-presence/blob/main/ha-app/DOCS.md",
@@ -30,7 +28,7 @@
   "requirements": [
     "py-improv-ble-client>=2.0.1"
   ],
-  "version": "0.4.0",
+  "version": "0.5.0",
   "zeroconf": [
     "_bleloc._tcp.local.",
     {

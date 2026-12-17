@@ -28,7 +28,7 @@ public sealed class AuthTests(ServerFixture server)
     public async Task LoginAndLogout(bool mobile)
     {
         var page = await server.NewPageAsync(mobile);
-        await Expect(page.GetByTestId("live-map")).ToBeVisibleAsync();
+        await Expect(page.GetByTestId("home")).ToBeVisibleAsync();
         await Expect(page.GetByTestId("user-name")).ToHaveTextAsync(ServerFixture.AdminUser);
         await page.GetByTestId("logout").ClickAsync();
         await Expect(page).ToHaveURLAsync(new System.Text.RegularExpressions.Regex("/Account/Login"));

@@ -54,6 +54,8 @@ class BleLocHub:
         self.client = client
         self.info: dict[str, Any] = {}
         self.floors: dict[str, dict[str, Any]] = {}
+        # Digital Twin coupling, set up in async_setup_entry (twin.TwinSync).
+        self.twin: Any = None
         self.objects: dict[str, dict[str, dict[str, Any]]] = {k: {} for k in KINDS}
         self.connected = False
         self.server_device_id: str | None = None
@@ -273,7 +275,7 @@ class BleLocHub:
     def async_add_listener(
         self, listener: Callable[[dict[str, Any]], None]
     ) -> Callable[[], None]:
-        """Receive every live message of the server (used by the panel)."""
+        """Receive every live message of the server (used by the Digital Twin stream)."""
         self._listeners.append(listener)
 
         @callback

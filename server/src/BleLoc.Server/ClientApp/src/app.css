@@ -75,6 +75,9 @@ a { color: var(--primary-color); }
 :focus-visible { outline: 2px solid var(--primary-color); outline-offset: 2px; }
 svg.icon { width: 24px; height: 24px; fill: currentColor; flex: none; }
 
+/* The home screen fills the window below the header, like a Home Assistant panel. */
+.main-full { height: calc(100dvh - 56px - var(--safe-top)); padding-bottom: var(--safe-bottom); overflow: hidden; }
+
 /* ------------------------------------------------------------ app header and navigation */
 .app-header {
   position: sticky; top: 0; z-index: 20; display: flex; align-items: center; gap: 4px;

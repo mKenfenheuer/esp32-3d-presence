@@ -18,8 +18,43 @@ public static class ApiEndpoints
 {
     public static void MapBleLocApi(this WebApplication app)
     {
-        var api = app.MapGroup("/api/v1").RequireAuthorization(p => p.AddAuthenticationSchemes(AuthSchemes.ApiKey).RequireAuthenticatedUser());
+        MapRoutes(app.MapGroup("/api/v1").RequireAuthorization(p => p.AddAuthenticationSchemes(AuthSchemes.ApiKey).RequireAuthenticatedUser()));
 
+        // The web UI calls the same endpoints with its own login: the cookie, or Home Assistant ingress.
+        var ui = app.MapGroup("/ui/api").RequireAuthorization(p => p.AddAuthenticationSchemes(AuthSchemes.Cookie, AuthSchemes.Ingress).RequireAuthenticatedUser());
+        ui.AddEndpointFilter(UiRequestFilterAsync);
+        MapRoutes(ui);
+    }
+
+    /// <summary>
+    /// Guards the web UI's copy of the API against other sites: changing requests need the antiforgery token,
+    /// and the live socket must come from the page's own origin when the browser sends the login cookie.
+    /// </summary>
+    private static async ValueTask<object?> UiRequestFilterAsync(EndpointFilterInvocationContext context, EndpointFilterDelegate next)
+    {
+        var http = context.HttpContext;
+        var options = http.RequestServices.GetRequiredService<IOptions<BleLocOptions>>().Value;
+        var ingress = IngressAuthenticationHandler.IsIngressRequest(http, options);
+        if (HttpMethods.IsGet(http.Request.Method) || HttpMethods.IsHead(http.Request.Method))
+        {
+            if (!ingress && http.WebSockets.IsWebSocketRequest && http.Request.Headers.Origin is { Count: > 0 } origin
+                && (!Uri.TryCreate(origin.ToString(), UriKind.Absolute, out var uri) || !string.Equals(uri.Authority, http.Request.Host.Value, StringComparison.OrdinalIgnoreCase)))
+                return Error("Foreign origin.", StatusCodes.Status403Forbidden);
+            return await next(context);
+        }
+        try
+        {
+            await http.RequestServices.GetRequiredService<Microsoft.AspNetCore.Antiforgery.IAntiforgery>().ValidateRequestAsync(http);
+        }
+        catch (Microsoft.AspNetCore.Antiforgery.AntiforgeryValidationException)
+        {
+            return Error("The page is outdated, reload it.", StatusCodes.Status400BadRequest);
+        }
+        return await next(context);
+    }
+
+    private static void MapRoutes(RouteGroupBuilder api)
+    {
         api.MapGet("/info", (LiveState live) => Json(live.Info));
         api.MapGet("/state", (LiveState live) => Json(live.Snapshot()));
         api.MapGet("/devices", (LiveState live) => Json(live.Devices()));
@@ -49,9 +84,21 @@ public static class ApiEndpoints
             var (ok, message) = await trackers.SoundAsync(id, ct);
             return ok ? Json(new { ok = true, status = message }) : Error(message, StatusCodes.Status409Conflict);
         });
-        api.MapGet("/site", async (AppDbContext db, NodeRuntime runtime, CancellationToken ct) =>
-            Json(await Services.Ui.GeometryService.LoadAsync(db, runtime, "", ct, planRoute: "/api/v1/plans/")));
+        api.MapGet("/site", async (HttpContext http, AppDbContext db, NodeRuntime runtime, CancellationToken ct) =>
+            Json(await Services.Ui.GeometryService.LoadAsync(db, runtime, "", ct,
+                planRoute: http.Request.Path.StartsWithSegments("/ui") ? "/ui/api/plans/" : "/api/v1/plans/")));
         api.MapGet("/plans/{floorId}", PlanImageAsync);
+        api.MapGet("/twin", async (TwinService twin, CancellationToken ct) => Json(await twin.StatusAsync(ct)));
+        api.MapPut("/twin", async (TwinLayoutBody layout, TwinService twin, CancellationToken ct) =>
+        {
+            try { return Json(await twin.ImportAsync(layout, ct)); }
+            catch (TwinException ex) { return Error(ex.Message, StatusCodes.Status422UnprocessableEntity); }
+        });
+        api.MapDelete("/twin", async (TwinService twin, CancellationToken ct) =>
+        {
+            await twin.ReleaseAsync(ct);
+            return Json(await twin.StatusAsync(ct));
+        });
         api.MapGet("/discovered", (NodeDiscovery discovery, NodeRuntime runtime) => Json(discovery.Unadopted()
             .Where(d => !(runtime.Nodes.TryGetValue(d.Id, out var s) && s.Online))
             .Select(d => new { d.Id, Address = d.Address.ToString(), d.Port, d.Board, d.Firmware, d.Name, d.LastSeen })));

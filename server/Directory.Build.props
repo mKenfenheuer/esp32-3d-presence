@@ -4,7 +4,7 @@
     <ImplicitUsings>enable</ImplicitUsings>
     <Nullable>enable</Nullable>
     <LangVersion>latest</LangVersion>
-    <Version>0.4.0</Version>
+    <Version>0.5.0</Version>
     <Authors>Max Kenfenheuer</Authors>
     <PackageLicenseExpression>Apache-2.0</PackageLicenseExpression>
     <TreatWarningsAsErrors>false</TreatWarningsAsErrors>

@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: Apache-2.0
-import { initLive } from "./live";
+import { initHome } from "./home";
 import { initEditor } from "./editor";
 import { initNodePlacement } from "./nodes";
 import { initSurvey, initCheckPoints, initTaskButtons } from "./calibration";
@@ -13,7 +13,7 @@ import { initTrackers } from "./trackers";
 if (window.self !== window.top) document.documentElement.classList.add("embedded");
 
 const modules: Record<string, (root: HTMLElement) => Promise<void>> = {
-  live: initLive,
+  home: initHome,
   trackers: initTrackers,
   editor: initEditor,
   "node-placement": initNodePlacement,

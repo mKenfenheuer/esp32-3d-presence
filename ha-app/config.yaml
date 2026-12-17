@@ -2,7 +2,7 @@
 # The Supervisor finds this file by scanning the repository; keep it the only
 # file named config.yaml/config.json in the repository.
 name: BLE-Loc
-version: "0.4.0"
+version: "0.5.0"
 slug: bleloc
 description: BLE room and position tracking with ESP32 nodes
 url: https://github.com/mKenfenheuer/esp32-3d-presence
@@ -17,8 +17,8 @@ boot: auto
 host_network: true
 ingress: true
 ingress_port: 8080
-panel_icon: mdi:server-network
-panel_title: BLE-Loc Server
+panel_icon: mdi:map-marker-radius
+panel_title: BLE-Loc
 # Announces the server to Home Assistant as Supervisor discovery service "bleloc".
 discovery:
   - bleloc

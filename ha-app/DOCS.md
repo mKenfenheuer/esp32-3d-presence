@@ -6,7 +6,7 @@ BLE-Loc locates Bluetooth devices in the house per room and, with enough nodes, 
 
 1. Add the repository under **Settings → Apps → App store → ⋮ → Repositories** with the URL of this Git repository.
 2. Install **BLE-Loc** and start it.
-3. Use BLE-Loc from the sidebar entry **BLE-Loc**, the page of the BLE-Loc integration. The server's own web UI opens with **Open web UI** or with the link *BLE-Loc-Weboberfläche* on that page. Home Assistant may also add the app to the sidebar as **BLE-Loc Server**; switch off *Show in sidebar* on the app page if you do not need it.
+3. Open BLE-Loc from the sidebar entry **BLE-Loc**. It is the app's web UI through ingress: the home screen shows the live map with devices, nodes and trackers, the other tabs manage floor plan, nodes, devices, calibration and settings. On a phone the Companion app shows the same pages in a mobile layout.
 4. Install the integration: in the Marketplace (formerly HACS) add this repository as a custom repository of type *Integration* and install **BLE-Loc**, or copy `custom_components/bleloc` into the `custom_components` folder of the Home Assistant configuration. Restart Home Assistant.
 5. Home Assistant shows **BLE-Loc** under **Settings → Devices & services → Discovered**. Confirm it. The app provides host, port and API key itself, so no input is needed.
 
@@ -44,7 +44,7 @@ The web UI is available through ingress without extra configuration. It also lis
 | Option | Default | Meaning |
 | --- | --- | --- |
 | `log_level` | `info` | Detail of the server log: `trace`, `debug`, `info`, `warning` or `error`. |
-| `http_port` | `8080` | Port of the web UI and the API on the host network. Ingress always uses port 8080; keep the default if you use the sidebar panel. |
+| `http_port` | `8080` | Port of the web UI and the API on the host network. Ingress always uses port 8080; keep the default. |
 | `udp_port` | `47900` | Port for the node protocol. Nodes find it via mDNS; nodes with a fixed address need the same port. |
 | `history_retention_days` | `30` | Days the server keeps the room history of each device. |
 | `server_name` | `BLE-Loc` | Name in the web UI and in Home Assistant. |
@@ -82,6 +82,17 @@ actions:
     target:
       area_id: kuche
 ```
+
+## Digital Twin
+
+With the [Digital Twin](https://github.com/mKenfenheuer/ha-digital-twin) integration loaded, its layout becomes the source of truth for the floor plans. The BLE-Loc integration sends the levels to the server at start and after every save in Digital Twin:
+
+- Every storey with walls or rooms becomes a BLE-Loc floor. Levels of kind *garden* and *roof* stay out; levels within 50 cm of the same elevation form one storey.
+- Rooms keep their Home Assistant area, walls their thickness. Doors leave a gap in the wall, windows count as 2 dB, walls up to 12 cm as 3 dB, up to 20 cm as 5 dB and thicker walls as 9 dB. Stairs and openings become stair zones.
+- The live map draws the Digital Twin plan per floor with walls, doors, windows, stairs and furniture, and shows only BLE-Loc devices, nodes and trackers on top.
+- The floor plan editor becomes read-only. Nodes of a replaced floor move into the room with the same area, at the same relative position; check them under **Knoten** after the first import.
+
+In the other direction, Digital Twin shows the located BLE-Loc devices in its 2D and 3D views through the WebSocket command `bleloc/twin/subscribe`. Positions go there at most twice a second and do not pass through entity attributes, so the recorder stores nothing extra.
 
 ## Troubleshooting
 
