@@ -70,13 +70,14 @@ const STRINGS = {
     setup_node: "Node sends pairing request",
     ota_running: "Update {pct} %",
     ota_failed: "Last update failed: {reason}",
-    hint_private: "The device changes its address, so BLE-Loc needs its key (IRK). Phones usually pair themselves: open Settings → Bluetooth on the phone and tap “BLE-Loc”. Watches such as a Pebble cannot start a pairing: open Settings → Bluetooth on the watch, keep that page open, choose “Node sends pairing request” and confirm the request on the watch.",
+    hint_private: "The device changes its address, so BLE-Loc needs its key (IRK). Phones usually pair themselves: open Settings → Bluetooth on the phone and tap “BLE-Loc”. Watches such as a Pebble cannot start a pairing: choose “Node sends pairing request” and confirm the request on the watch. While the watch is connected to a phone it accepts no other device, so turn Bluetooth off on the phone in Settings first.",
     cancel: "Cancel",
     hint_add: "The device sends a fixed identifier. BLE-Loc tracks it right away.",
     hint_pair: "The device changes its address. {node} connects to it and fetches its key (IRK). Confirm the pairing request on the device afterwards.",
     hint_phone: "The device changes its address and accepts no connections. After the start, the node shows up as “BLE-Loc” in the Bluetooth settings of the device.",
     wait_pair: "{node} connects to the device. Confirm the pairing request on the device now …",
     wait_phone: "On the device, open Settings → Bluetooth and tap “BLE-Loc”. {node} waits 90 seconds …",
+    wait_retry: "The device accepts no connection right now, usually because it is connected to a phone. Turn Bluetooth off on the phone in Settings, not in Control Center. After about a minute the device lets go; {node} keeps trying (attempt {attempt}). Turn Bluetooth back on afterwards.",
     t_setup_done: "{name} is added.",
     setup_failed: "Pairing failed.",
     update_all: "Update all ({count})",
@@ -209,13 +210,14 @@ const STRINGS = {
     setup_node: "Knoten sendet Kopplungsanfrage",
     ota_running: "Update {pct} %",
     ota_failed: "Letztes Update fehlgeschlagen: {reason}",
-    hint_private: "Das Gerät wechselt seine Adresse, daher braucht BLE-Loc seinen Schlüssel (IRK). Handys koppeln meist selbst: Einstellungen → Bluetooth öffnen und „BLE-Loc“ antippen. Uhren wie die Pebble können keine Kopplung starten: öffne auf der Uhr Einstellungen → Bluetooth, lass die Seite offen, wähle „Knoten sendet Kopplungsanfrage“ und bestätige die Anfrage auf der Uhr.",
+    hint_private: "Das Gerät wechselt seine Adresse, daher braucht BLE-Loc seinen Schlüssel (IRK). Handys koppeln meist selbst: Einstellungen → Bluetooth öffnen und „BLE-Loc“ antippen. Uhren wie die Pebble können keine Kopplung starten: wähle „Knoten sendet Kopplungsanfrage“ und bestätige die Anfrage auf der Uhr. Solange die Uhr mit einem Handy verbunden ist, nimmt sie kein anderes Gerät an. Schalte deshalb vorher Bluetooth am Handy in den Einstellungen aus.",
     cancel: "Abbrechen",
     hint_add: "Das Gerät sendet eine feste Kennung. BLE-Loc verfolgt es sofort.",
     hint_pair: "Das Gerät wechselt seine Adresse. {node} verbindet sich damit und holt den Schlüssel (IRK). Bestätige danach die Kopplungsanfrage auf dem Gerät.",
     hint_phone: "Das Gerät wechselt seine Adresse und nimmt keine Verbindungen an. Nach dem Start erscheint der Knoten als „BLE-Loc“ in den Bluetooth-Einstellungen des Geräts.",
     wait_pair: "{node} verbindet sich mit dem Gerät. Bestätige jetzt die Kopplungsanfrage auf dem Gerät …",
     wait_phone: "Öffne auf dem Gerät Einstellungen → Bluetooth und tippe auf „BLE-Loc“. {node} wartet 90 Sekunden …",
+    wait_retry: "Das Gerät nimmt gerade keine Verbindung an, meist weil es mit dem Handy verbunden ist. Schalte Bluetooth am Handy in den Einstellungen aus, nicht im Kontrollzentrum. Nach etwa einer Minute gibt das Gerät die Verbindung frei, {node} versucht es so lange weiter (Versuch {attempt}). Danach Bluetooth wieder einschalten.",
     t_setup_done: "{name} ist hinzugefügt.",
     setup_failed: "Das Koppeln ist fehlgeschlagen.",
     update_all: "Alle aktualisieren ({count})",
@@ -1494,7 +1496,7 @@ class BleLocPanel extends HTMLElement {
       chips: [node ? this._chip(t("setup_near", { node })) : "", this._chip(`${Math.round(c.rssi)} dBm`)].filter(Boolean),
     });
     if (s.step === "waiting") {
-      const wait = s.method === "phone" ? t("wait_phone", { node }) : t("wait_pair", { node });
+      const wait = s.hint ? t("wait_retry", { node, attempt: s.attempts ?? 2 }) : s.method === "phone" ? t("wait_phone", { node }) : t("wait_pair", { node });
       return `${header}${nav}
         <div class="body">
           <div class="busy"></div>
@@ -1569,6 +1571,11 @@ class BleLocPanel extends HTMLElement {
           if (st.state === "done") {
             await this._setupDone(st);
             return;
+          }
+          if (st.state === "waiting" && (st.hint !== s.hint || st.attempts !== s.attempts)) {
+            s.hint = st.hint ?? null;
+            s.attempts = st.attempts;
+            this._render("details");
           }
           if (st.state === "failed") {
             s.step = "form";

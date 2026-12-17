@@ -24,6 +24,8 @@ interface Status {
   deviceId: string | null;
   deviceName: string | null;
   error: string | null;
+  hint?: string | null;
+  attempts?: number;
 }
 
 const KIND_TEXT: Record<Candidate["kind"], string> = {
@@ -166,7 +168,7 @@ export async function initDeviceSetup(root: HTMLElement): Promise<void> {
     phoneBtn.textContent = otherMethod === "pair" ? "Knoten sendet Kopplungsanfrage" : "Gerät koppelt selbst";
     if (both) {
       goBtn.textContent = c.method === "pair" ? "Knoten sendet Kopplungsanfrage" : "Gerät koppelt selbst";
-      hint.textContent = "Das Gerät wechselt seine Adresse, daher braucht BLE-Loc seinen Schlüssel (IRK). Handys koppeln meist selbst: Einstellungen → Bluetooth öffnen und „BLE-Loc“ antippen. Uhren wie die Pebble können keine Kopplung starten: öffne auf der Uhr Einstellungen → Bluetooth, lass die Seite offen, wähle „Knoten sendet Kopplungsanfrage“ und bestätige die Anfrage auf der Uhr.";
+      hint.textContent = "Das Gerät wechselt seine Adresse, daher braucht BLE-Loc seinen Schlüssel (IRK). Handys koppeln meist selbst: Einstellungen → Bluetooth öffnen und „BLE-Loc“ antippen. Uhren wie die Pebble können keine Kopplung starten: wähle „Knoten sendet Kopplungsanfrage“ und bestätige die Anfrage auf der Uhr. Solange die Uhr mit einem Handy verbunden ist, nimmt sie kein anderes Gerät an. Schalte deshalb vorher Bluetooth am Handy in den Einstellungen aus.";
     } else if (c.method === "add") {
       goBtn.textContent = "Hinzufügen";
       hint.textContent = "Das Gerät sendet eine feste Kennung. BLE-Loc kann es direkt verfolgen.";
@@ -197,9 +199,15 @@ export async function initDeviceSetup(root: HTMLElement): Promise<void> {
         showStatus("alert-warn", s.method === "pair"
           ? `${s.nodeName} verbindet sich mit dem Gerät. Bestätige jetzt die Kopplungsanfrage auf dem Gerät …`
           : `Öffne auf dem Gerät Einstellungen → Bluetooth und tippe auf „BLE-Loc“. ${s.nodeName} wartet 90 Sekunden …`);
+        let shown: string | null = null;
         while (s.state === "waiting") {
           await new Promise((r) => setTimeout(r, 1000));
           s = await getJson<Status>(`Devices/SetupStatus?id=${encodeURIComponent(s.id)}`);
+          const retry = s.state === "waiting" && s.hint ? `${s.hint} (Versuch ${s.attempts ?? 2})` : null;
+          if (retry && retry !== shown) {
+            shown = retry;
+            showStatus("alert-warn", retry);
+          }
         }
       }
       if (s.state === "done") {

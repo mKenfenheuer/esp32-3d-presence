@@ -30,7 +30,8 @@ public sealed record SetupCandidate(
 public sealed record SetupRequest(string CandidateId, string? Name, string? Kind, string? Person, string? Icon, string? Method = null, string? NodeId = null);
 
 /// <summary>State of one setup, polled by the UI.</summary>
-public sealed record SetupStatus(string Id, string State, string Method, string? NodeId, string? NodeName, string? DeviceId, string? DeviceName, string? Error);
+public sealed record SetupStatus(string Id, string State, string Method, string? NodeId, string? NodeName, string? DeviceId, string? DeviceName, string? Error,
+    string? Hint = null, int Attempts = 1);
 
 /// <summary>
 /// Adding a device in a few clicks: a scan session makes the nodes report names,
@@ -49,6 +50,12 @@ public sealed class DeviceSetupService(
     public static readonly TimeSpan ScanDuration = TimeSpan.FromMinutes(3);
     private static readonly TimeSpan CandidateAge = TimeSpan.FromSeconds(45);
     private static readonly TimeSpan PairTimeout = TimeSpan.FromSeconds(90);
+    /// <summary>
+    /// How long a node keeps asking a device that accepts no connection. A watch connected to a phone
+    /// (Pebble) opens up only about a minute after the phone turned Bluetooth off.
+    /// </summary>
+    internal static TimeSpan RetryWindow { get; set; } = TimeSpan.FromMinutes(3);
+    private static readonly TimeSpan RetryPause = TimeSpan.FromSeconds(2);
 
     private readonly ConcurrentDictionary<string, Setup> _setups = new();
     private readonly object _lock = new();
@@ -199,7 +206,7 @@ public sealed class DeviceSetupService(
         var name = string.IsNullOrWhiteSpace(request.Name) ? candidate.Label : request.Name.Trim();
         var kind = Enum.TryParse<DeviceKind>(request.Kind, true, out var k) ? k : candidate.Kind == "private" ? DeviceKind.Person : DeviceKind.Item;
         var icon = !string.IsNullOrWhiteSpace(request.Icon) ? request.Icon.Trim() : DefaultIcon(candidate, name);
-        var setup = new Setup(Guid.NewGuid().ToString("N")[..12], method, name, kind, Blank(request.Person), icon, DateTime.UtcNow);
+        var setup = new Setup(Guid.NewGuid().ToString("N")[..12], method, name, kind, Blank(request.Person), icon, DateTime.UtcNow) { CandidateId = nearby.Id };
 
         if (method == SetupMethods.Add)
         {
@@ -221,22 +228,8 @@ public sealed class DeviceSetupService(
         // server's clock, so no margin: a margin would hand a pairing the key of the one just before.
         setup.Since = DateTime.UtcNow;
 
-        var address = PairAddress(nearby);
-        var command = method == SetupMethods.Pair
-            ? new Command
-            {
-                Action = Command.Types.Action.Pair,
-                PairAddress = ByteString.CopyFrom(Convert.FromHexString(address!.Value.Hex)),
-                PairAddressType = address.Value.Random ? 1u : 0u,
-                EnrollTimeoutS = (uint)PairTimeout.TotalSeconds,
-            }
-            : new Command
-            {
-                Action = Command.Types.Action.EnrollStart,
-                EnrollName = "BLE-Loc",  // the name the device shows in its Bluetooth list
-                EnrollTimeoutS = (uint)PairTimeout.TotalSeconds,
-            };
-        var ack = await services.GetRequiredService<UdpTransport>().SendCommandAsync(nodeId, command, ct);
+        setup.Address = PairAddress(nearby);
+        var ack = await SendStartAsync(setup, ct);
         if (ack is null) throw new SetupException($"Der Knoten {setup.NodeName} hat nicht geantwortet.");
         switch (ack.Result)
         {
@@ -255,15 +248,71 @@ public sealed class DeviceSetupService(
         return Status(setup);
     }
 
+    /// <summary>Sends the pairing (PAIR) or enrollment (ENROLL_START) command of a setup to its node.</summary>
+    private async Task<Ack?> SendStartAsync(Setup setup, CancellationToken ct)
+    {
+        var command = setup.Method == SetupMethods.Pair
+            ? new Command
+            {
+                Action = Command.Types.Action.Pair,
+                PairAddress = ByteString.CopyFrom(Convert.FromHexString(setup.Address!.Value.Hex)),
+                PairAddressType = setup.Address.Value.Random ? 1u : 0u,
+                EnrollTimeoutS = (uint)PairTimeout.TotalSeconds,
+            }
+            : new Command
+            {
+                Action = Command.Types.Action.EnrollStart,
+                EnrollName = "BLE-Loc",  // the name the device shows in its Bluetooth list
+                EnrollTimeoutS = (uint)PairTimeout.TotalSeconds,
+            };
+        enrollment.Attempt(setup.NodeId!);
+        return await services.GetRequiredService<UdpTransport>().SendCommandAsync(setup.NodeId!, command, ct);
+    }
+
+    /// <summary>True for a failure the device causes by accepting no connection right now.</summary>
+    internal static bool Unreachable(string error) => error.Split(' ', 2)[0] is "connect" or "timeout";
+
     /// <summary>Checks a running setup; creates the device when the node delivered the key.</summary>
     public async Task<SetupStatus?> PollAsync(string id, CancellationToken ct = default)
     {
         if (!_setups.TryGetValue(id, out var setup)) return null;
         if (setup.State != "waiting") return Status(setup);
+        if (!await setup.Gate.WaitAsync(0, ct)) return Status(setup);
+        try
+        {
+            await PollLockedAsync(setup, ct);
+        }
+        finally
+        {
+            setup.Gate.Release();
+        }
+        return Status(setup);
+    }
+
+    private async Task PollLockedAsync(Setup setup, CancellationToken ct)
+    {
+        if (setup.State != "waiting") return;
+        if (setup.RetryAt is { } retryAt)
+        {
+            if (DateTime.UtcNow < retryAt) return;
+            await RetryAsync(setup, ct);
+            return;
+        }
         var result = enrollment.Recent.FirstOrDefault(e => e.NodeId == setup.NodeId && e.ReceivedAt >= setup.Since);
         if (result is { Failed: true })
         {
-            setup.Fail(PairFailure(result.Error!, setup.NodeName));
+            if (Unreachable(result.Error!) && DateTime.UtcNow - setup.Started < RetryWindow)
+            {
+                // The device sends only non-connectable advertisements, mostly because it is connected to
+                // a phone. Keep asking: it opens up once the phone has turned Bluetooth off.
+                setup.Hint = UnreachableHint;
+                setup.RetryAt = DateTime.UtcNow + RetryPause;
+                log.LogInformation("Setup {Id}: {Error} on attempt {Attempt}, retrying", setup.Id, result.Error, setup.Attempts);
+            }
+            else
+            {
+                setup.Fail(PairFailure(result.Error!, setup.NodeName));
+            }
         }
         else if (result is not null)
         {
@@ -293,8 +342,36 @@ public sealed class DeviceSetupService(
                 ? "Das Gerät hat das Koppeln nicht bestätigt. Prüfe, ob eine Kopplungsanfrage erschienen ist, oder koppel über die Bluetooth-Einstellungen."
                 : "Das Gerät hat sich nicht mit dem Knoten gekoppelt.");
         }
-        return Status(setup);
     }
+
+    /// <summary>Starts the next attempt; a busy or silent node gets asked again shortly.</summary>
+    private async Task RetryAsync(Setup setup, CancellationToken ct)
+    {
+        // The address may have rotated within the session; a resolvable address stays the same id.
+        var nearby = localization.Nearby.FirstOrDefault(n => n.Id == setup.CandidateId);
+        if (nearby is not null && PairAddress(nearby) is { } address) setup.Address = address;
+        var since = DateTime.UtcNow;
+        var ack = await SendStartAsync(setup, ct);
+        if (ack?.Result == Ack.Types.Result.Ok)
+        {
+            setup.Since = since;
+            setup.RetryAt = null;
+            setup.Attempts++;
+        }
+        else if (DateTime.UtcNow - setup.Started >= RetryWindow)
+        {
+            setup.Fail(PairFailure("connect", setup.NodeName));
+        }
+        else
+        {
+            setup.RetryAt = DateTime.UtcNow + RetryPause;
+        }
+    }
+
+    internal const string UnreachableHint =
+        "Das Gerät nimmt gerade keine Verbindung an, meist weil es mit dem Handy verbunden ist. Schalte Bluetooth am Handy aus, "
+        + "in den Einstellungen und nicht im Kontrollzentrum. Nach etwa einer Minute gibt das Gerät die Verbindung frei. "
+        + "BLE-Loc versucht es so lange weiter, danach Bluetooth am Handy wieder einschalten.";
 
     /// <summary>User-facing text for the reason a node reports with a failed pairing as central.</summary>
     internal static string PairFailure(string error, string? nodeName)
@@ -304,7 +381,9 @@ public sealed class DeviceSetupService(
         return parts[0] switch
         {
             // BLE_HS_ETIMEOUT (13): nobody answered the connection request.
-            "connect" or "timeout" => $"{node} erreicht das Gerät nicht: Es nimmt gerade keine Verbindung an. Uhren wie die Pebble lassen fremde Geräte nur im Kopplungsmodus zu. Öffne auf der Uhr Einstellungen → Bluetooth, lass die Seite offen und starte das Koppeln erneut. Alternativ das Gerät näher an einen Knoten bringen.",
+            "connect" or "timeout" => $"{node} erreicht das Gerät nicht, es nimmt keine Verbindung an. Meist ist es noch mit dem Handy verbunden. "
+                + "Schalte Bluetooth am Handy in den Einstellungen aus, warte etwa eine Minute und starte das Koppeln erneut. Danach Bluetooth wieder einschalten. "
+                + "Hilft das nicht, bring das Gerät näher an einen Knoten.",
             "rejected" => $"Das Gerät hat das Koppeln abgelehnt ({error}). Bestätige die Anfrage auf dem Gerät oder koppel über seine Bluetooth-Einstellungen.",
             "disconnected" => $"Das Gerät hat die Verbindung vor dem Koppeln getrennt ({error}). Öffne auf dem Gerät die Bluetooth-Einstellungen und versuche es erneut.",
             _ => $"{node} konnte nicht koppeln ({error}).",
@@ -350,14 +429,19 @@ public sealed class DeviceSetupService(
 
     private static string DefaultIcon(SetupCandidate c, string name)
     {
-        if (name.Contains("watch", StringComparison.OrdinalIgnoreCase) || name.Contains("uhr", StringComparison.OrdinalIgnoreCase)) return "mdi:watch";
+        if (IsWatch(name) || IsWatch(c.Name) || c.Vendor is "Garmin" or "Amazfit") return "mdi:watch";
         if (c.Kind == "findmy") return "mdi:tag-search";
         return c.Kind == "private" ? "mdi:cellphone" : "mdi:tag";
     }
 
+    private static readonly string[] WatchWords = ["watch", "uhr", "pebble", "band", "fitbit", "garmin", "forerunner", "fenix", "amazfit", "galaxy fit", "mi smart"];
+
+    internal static bool IsWatch(string? name) => name is not null && WatchWords.Any(w => name.Contains(w, StringComparison.OrdinalIgnoreCase));
+
     private static string? Blank(string? s) => string.IsNullOrWhiteSpace(s) ? null : s.Trim();
 
-    private SetupStatus Status(Setup s) => new(s.Id, s.State, s.Method, s.NodeId, s.NodeName, s.DeviceId, s.Name, s.Error);
+    private SetupStatus Status(Setup s) => new(s.Id, s.State, s.Method, s.NodeId, s.NodeName, s.DeviceId, s.Name, s.Error,
+        s.State == "waiting" ? s.Hint : null, s.Attempts);
 
     private sealed class Setup(string id, string method, string name, DeviceKind kind, string? person, string icon, DateTime started)
     {
@@ -371,6 +455,12 @@ public sealed class DeviceSetupService(
         public DateTime Since { get; set; } = started;
         public string? NodeId { get; set; }
         public string? NodeName { get; set; }
+        public string? CandidateId { get; init; }
+        public (string Hex, bool Random)? Address { get; set; }
+        public DateTime? RetryAt { get; set; }
+        public int Attempts { get; set; } = 1;
+        public string? Hint { get; set; }
+        public SemaphoreSlim Gate { get; } = new(1, 1);
         public string State { get; private set; } = "waiting";
         public string? DeviceId { get; private set; }
         public string? Error { get; private set; }

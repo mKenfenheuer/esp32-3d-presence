@@ -136,26 +136,85 @@ public class DeviceSetupTests(ServerFixture server) : IClassFixture<ServerFixtur
         Assert.Equal("done", (await WaitDone(started.GetProperty("id").GetString()!)).GetProperty("state").GetString());
     }
 
+    private async Task<JsonElement> Status(string setupId) =>
+        JsonDocument.Parse(await server.Http.GetStringAsync($"/api/v1/setup/{setupId}")).RootElement;
+
     [Fact]
-    public async Task Unreachable_watch_reports_the_reason_at_once()
+    public async Task Unreachable_watch_is_asked_again_until_it_accepts()
     {
+        // A Pebble connected to a phone sends only non-connectable advertisements. The node's connection
+        // attempt times out; the server keeps retrying until the phone lets the watch go.
         var node = server.Simulation.Host!.Nodes[NodeId];
         await ServerFixture.WaitUntil(() => node.Connected, TimeSpan.FromSeconds(15), "node config");
+        node.EnrollmentResult = (Enumerable.Range(0x90, 16).Select(i => (byte)i).ToArray(), "Pebble");
         node.PairError = "connect 13";
         try
         {
-            Advertise("rpa:4c0011229999", null, random: true, connectable: true, company: 0, name: "Pebble Time LE 1234");
+            Advertise("rpa:4c0011229999", null, random: true, connectable: false, company: 0, name: "Pebble Time LE 1234");
             await Candidate("rpa:4c0011229999");
             var post = await server.Http.PostAsync("/api/v1/setup", Body("{\"candidate_id\":\"rpa:4c0011229999\",\"method\":\"pair\"}"));
-            var started = JsonDocument.Parse(await post.Content.ReadAsStringAsync()).RootElement;
-            var status = await WaitDone(started.GetProperty("id").GetString()!);
-            Assert.Equal("failed", status.GetProperty("state").GetString());
-            Assert.Contains("Einstellungen → Bluetooth", status.GetProperty("error").GetString());
+            var id = JsonDocument.Parse(await post.Content.ReadAsStringAsync()).RootElement.GetProperty("id").GetString()!;
+
+            JsonElement status = default;
+            await ServerFixture.WaitUntil(() =>
+            {
+                status = Status(id).Result;
+                return status.GetProperty("attempts").GetInt32() >= 3;
+            }, TimeSpan.FromSeconds(20), "repeated attempts");
+            Assert.Equal("waiting", status.GetProperty("state").GetString());
+            Assert.Contains("Bluetooth am Handy aus", status.GetProperty("hint").GetString());
+
+            node.PairError = null;  // the phone turned Bluetooth off
+            var done = await WaitDone(id);
+            Assert.Equal("done", done.GetProperty("state").GetString());
+            Assert.Equal("mdi:watch", (await Stored(done.GetProperty("device_id").GetString()!))!.Icon);
         }
         finally
         {
             node.PairError = null;
         }
+    }
+
+    [Fact]
+    public async Task Unreachable_watch_fails_with_the_fix_after_the_retry_window()
+    {
+        var node = server.Simulation.Host!.Nodes[NodeId];
+        await ServerFixture.WaitUntil(() => node.Connected, TimeSpan.FromSeconds(15), "node config");
+        node.PairError = "connect 13";
+        var window = DeviceSetupService.RetryWindow;
+        DeviceSetupService.RetryWindow = TimeSpan.FromSeconds(3);
+        try
+        {
+            Advertise("rpa:4c0011228888", null, random: true, connectable: true, company: 0, name: "Pebble Time LE 5678");
+            await Candidate("rpa:4c0011228888");
+            var post = await server.Http.PostAsync("/api/v1/setup", Body("{\"candidate_id\":\"rpa:4c0011228888\",\"method\":\"pair\"}"));
+            var started = JsonDocument.Parse(await post.Content.ReadAsStringAsync()).RootElement;
+            var status = await WaitDone(started.GetProperty("id").GetString()!);
+            Assert.Equal("failed", status.GetProperty("state").GetString());
+            Assert.Contains("Bluetooth am Handy", status.GetProperty("error").GetString());
+        }
+        finally
+        {
+            node.PairError = null;
+            DeviceSetupService.RetryWindow = window;
+        }
+    }
+
+    [Fact]
+    public async Task Icon_and_name_change_through_the_api()
+    {
+        Advertise("mac:c0ffee0000aa", [0xc0, 0xff, 0xee, 0x00, 0x00, 0xaa], random: false, connectable: false, company: 0, name: null);
+        await Candidate("mac:c0ffee0000aa");
+        var post = await server.Http.PostAsync("/api/v1/setup", Body("{\"candidate_id\":\"mac:c0ffee0000aa\",\"name\":\"Schlüssel\"}"));
+        var id = JsonDocument.Parse(await post.Content.ReadAsStringAsync()).RootElement.GetProperty("device_id").GetString()!;
+
+        var bad = await server.Http.PatchAsync($"/api/v1/devices/{id}", Body("{\"icon\":\"watch\"}"));
+        Assert.Equal(HttpStatusCode.BadRequest, bad.StatusCode);
+        var ok = await server.Http.PatchAsync($"/api/v1/devices/{id}", Body("{\"icon\":\"mdi:key\",\"name\":\"Schlüsselbund\"}"));
+        Assert.Equal(HttpStatusCode.OK, ok.StatusCode);
+        var stored = (await Stored(id))!;
+        Assert.Equal("mdi:key", stored.Icon);
+        Assert.Equal("Schlüsselbund", stored.Name);
     }
 
     [Fact]

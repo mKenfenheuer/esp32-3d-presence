@@ -41,6 +41,7 @@ public static class ApiEndpoints
         api.MapPost("/nodes/{id}/identify", IdentifyNodeAsync);
         api.MapPost("/nodes/{id}/update", UpdateNodeAsync);
         api.MapPut("/nodes/{id}/position", SetNodePositionAsync);
+        api.MapPatch("/devices/{id}", UpdateDeviceAsync);
         api.MapGet("/site", async (AppDbContext db, NodeRuntime runtime, CancellationToken ct) =>
             Json(await Services.Ui.GeometryService.LoadAsync(db, runtime, "", ct, planRoute: "/api/v1/plans/")));
         api.MapGet("/plans/{floorId}", PlanImageAsync);
@@ -101,6 +102,7 @@ public static class ApiEndpoints
         return Json(new { ok = true, seconds = duration });
     }
 
+    public sealed record DeviceBody(string? Name, string? Icon);
     public sealed record PositionBody(string? FloorId, double? X, double? Y, double? Z);
     public sealed record AdoptHostBody(string Host, int? Port, string? Name, string? Admin);
 
@@ -131,6 +133,22 @@ public static class ApiEndpoints
         }
         await db.SaveChangesAsync(ct);
         site.Invalidate();
+        return Json(new { ok = true });
+    }
+
+    /// <summary>Renames a device or changes its icon (mdi:…); other fields stay.</summary>
+    private static async Task<IResult> UpdateDeviceAsync(string id, DeviceBody body, AppDbContext db, SiteModelProvider site, CancellationToken ct)
+    {
+        var device = await db.Devices.FindAsync([id], ct);
+        if (device is null) return Error("Unknown device.", StatusCodes.Status404NotFound);
+        if (body.Icon is { } icon)
+        {
+            if (!icon.StartsWith("mdi:", StringComparison.Ordinal) || icon.Length > 64) return Error("icon is an mdi: icon.");
+            device.Icon = icon;
+        }
+        if (!string.IsNullOrWhiteSpace(body.Name)) device.Name = body.Name.Trim();
+        await db.SaveChangesAsync(ct);
+        await site.RebuildAsync(ct);
         return Json(new { ok = true });
     }
 

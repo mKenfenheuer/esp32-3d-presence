@@ -1,5 +1,12 @@
 # Changelog
 
+## 0.3.4
+
+- *Knoten sendet Kopplungsanfrage* keeps trying when the device accepts no connection, for up to three minutes, instead of failing at the first attempt. A watch such as a Pebble accepts no other device while it is connected to a phone, and lets go only about a minute after the phone turned Bluetooth off. The waiting message says so and counts the attempts. The hints no longer send you to the watch's Bluetooth settings, which did not help.
+- Watches get the watch icon when they are added: names with Watch, Uhr, Pebble, Band, Fitbit, Garmin or Amazfit, and devices from Garmin or Amazfit.
+- `PATCH /api/v1/devices/{id}` changes the name or icon of a device.
+- No new node firmware; the nodes stay on 0.3.3.
+
 ## 0.3.3
 
 - *Knoten sendet Kopplungsanfrage* reports at once why a pairing failed instead of after 90 seconds. If the device accepts no connection, the message says so and explains the fix: a Pebble only accepts other devices while Settings → Bluetooth is open on the watch. A rejected pairing and an early disconnect get their own messages. Needs node firmware 0.3.3; older nodes still end after the timeout.

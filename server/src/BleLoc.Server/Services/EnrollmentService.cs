@@ -19,6 +19,10 @@ public sealed record EnrolledIrk(string NodeId, string? IrkHex, string? Name, st
 public sealed class EnrollmentService(ILogger<EnrollmentService> log)
 {
     private readonly ConcurrentQueue<EnrolledIrk> _received = new();
+    private readonly ConcurrentDictionary<string, DateTime> _attempts = new();
+
+    /// <summary>Marks a new pairing or enrollment command to a node: its next failure counts even if it repeats the last one.</summary>
+    public void Attempt(string nodeId) => _attempts[nodeId] = DateTime.UtcNow;
 
     public event Action<EnrolledIrk>? Received;
 
@@ -28,7 +32,10 @@ public sealed class EnrollmentService(ILogger<EnrollmentService> log)
     {
         if (!string.IsNullOrEmpty(enrolled.Error))
         {
-            if (_received.Any(r => r.NodeId == nodeId && r.Error == enrolled.Error && DateTime.UtcNow - r.ReceivedAt < TimeSpan.FromSeconds(10))) return;
+            // The node resends the frame until acknowledged: drop copies, but not the failure of a newer attempt.
+            var attempt = _attempts.TryGetValue(nodeId, out var a) ? a : DateTime.MinValue;
+            if (_received.Any(r => r.NodeId == nodeId && r.Error == enrolled.Error && r.ReceivedAt >= attempt
+                && DateTime.UtcNow - r.ReceivedAt < TimeSpan.FromSeconds(10))) return;
             _received.Enqueue(new EnrolledIrk(nodeId, null, null, null, DateTime.UtcNow, enrolled.Error));
             while (_received.Count > 20) _received.TryDequeue(out _);
             log.LogInformation("Node {Node} could not pair: {Error}", nodeId, enrolled.Error);
