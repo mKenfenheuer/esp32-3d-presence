@@ -2,7 +2,7 @@
 // Home screen: the map with lists, details and hints. The element in ./home was the Home Assistant panel;
 // here a small adapter stands in for Home Assistant's `hass` object and talks to /ui/api directly.
 import "./home/bleloc-home.js";
-import { basePath } from "./util";
+import { basePath, sendWithToken } from "./util";
 
 type Msg = { type: string; [key: string]: unknown };
 type Listener = (message: unknown) => void;
@@ -12,21 +12,14 @@ interface HomeElement extends HTMLElement {
   narrow: boolean;
 }
 
-function token(): string {
-  return document.querySelector<HTMLMetaElement>('meta[name="csrf-token"]')?.content ?? "";
-}
-
 async function api<T = unknown>(method: string, path: string, body?: unknown): Promise<T> {
-  const r = await fetch(basePath() + "ui/api/" + path, {
+  const init: RequestInit = {
     method,
-    credentials: "same-origin",
-    headers: {
-      Accept: "application/json",
-      ...(body !== undefined ? { "Content-Type": "application/json" } : {}),
-      ...(method !== "GET" ? { RequestVerificationToken: token() } : {}),
-    },
+    headers: { Accept: "application/json", ...(body !== undefined ? { "Content-Type": "application/json" } : {}) },
     body: body !== undefined ? JSON.stringify(body) : undefined,
-  });
+  };
+  const target = basePath() + "ui/api/" + path;
+  const r = method === "GET" ? await fetch(target, { ...init, credentials: "same-origin" }) : await sendWithToken(target, init);
   const text = await r.text();
   let data: unknown = null;
   try {

@@ -23,6 +23,10 @@ public static class ApiEndpoints
         // The web UI calls the same endpoints with its own login: the cookie, or Home Assistant ingress.
         var ui = app.MapGroup("/ui/api").RequireAuthorization(p => p.AddAuthenticationSchemes(AuthSchemes.Cookie, AuthSchemes.Ingress).RequireAuthenticatedUser());
         ui.AddEndpointFilter(UiRequestFilterAsync);
+        // A fresh request token for an open page whose token no longer matches its cookie, for
+        // example after a mobile app dropped the session cookie while the page stayed open.
+        ui.MapGet("/csrf", (HttpContext http, Microsoft.AspNetCore.Antiforgery.IAntiforgery antiforgery)
+            => Json(new { token = antiforgery.GetAndStoreTokens(http).RequestToken }));
         MapRoutes(ui);
     }
 
@@ -48,7 +52,9 @@ public static class ApiEndpoints
         }
         catch (Microsoft.AspNetCore.Antiforgery.AntiforgeryValidationException)
         {
-            return Error("The page is outdated, reload it.", StatusCodes.Status400BadRequest);
+            // The page fetches a fresh token from /ui/api/csrf and repeats the request once.
+            return Results.Json(new { error = "The page is outdated, reload it.", code = "antiforgery" }, LiveState.Json,
+                statusCode: StatusCodes.Status400BadRequest);
         }
         return await next(context);
     }

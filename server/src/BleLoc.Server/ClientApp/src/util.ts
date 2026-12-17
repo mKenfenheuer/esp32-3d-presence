@@ -9,8 +9,43 @@ export function url(path: string): string {
   return basePath() + path.replace(/^\//, "");
 }
 
-function token(): string {
+export function token(): string {
   return (document.querySelector('meta[name="csrf-token"]') as HTMLMetaElement | null)?.content ?? "";
+}
+
+/**
+ * Sends a changing request with the page's antiforgery token. When the server no longer accepts the
+ * token (the cookie behind it is gone, for example after the Companion app was in the background),
+ * the page fetches a fresh one and repeats the request once instead of asking for a reload.
+ */
+export async function sendWithToken(input: string, init: RequestInit): Promise<Response> {
+  const send = () => fetch(input, { ...init, credentials: "same-origin", headers: { ...(init.headers as Record<string, string>), RequestVerificationToken: token() } });
+  const r = await send();
+  if (r.status !== 400 || !(await isAntiforgeryError(r.clone()))) return r;
+  if (!(await refreshToken())) return r;
+  return send();
+}
+
+async function isAntiforgeryError(r: Response): Promise<boolean> {
+  try {
+    return ((await r.json()) as { code?: string } | null)?.code === "antiforgery";
+  } catch {
+    return false;
+  }
+}
+
+async function refreshToken(): Promise<boolean> {
+  try {
+    const r = await fetch(url("ui/api/csrf"), { headers: { Accept: "application/json" }, credentials: "same-origin" });
+    if (!r.ok) return false;
+    const fresh = ((await r.json()) as { token?: string }).token;
+    const meta = document.querySelector('meta[name="csrf-token"]') as HTMLMetaElement | null;
+    if (!fresh || !meta) return false;
+    meta.content = fresh;
+    return true;
+  } catch {
+    return false;
+  }
 }
 
 export async function getJson<T>(path: string): Promise<T> {
@@ -20,10 +55,9 @@ export async function getJson<T>(path: string): Promise<T> {
 }
 
 export async function postJson<T>(path: string, body: unknown): Promise<T> {
-  const r = await fetch(url(path), {
+  const r = await sendWithToken(url(path), {
     method: "POST",
-    credentials: "same-origin",
-    headers: { "Content-Type": "application/json", Accept: "application/json", RequestVerificationToken: token() },
+    headers: { "Content-Type": "application/json", Accept: "application/json" },
     body: JSON.stringify(body ?? {}),
   });
   const text = await r.text();
