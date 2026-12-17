@@ -1,5 +1,12 @@
 # Changelog
 
+## 0.5.2
+
+- The floor list on the live map stays open while positions update. Before, every live update rebuilt it, so it closed again and kept the old floor.
+- Devices, nodes and rooms deleted in BLE-Loc also leave Home Assistant, together with their entities. Devices left over from earlier versions disappear when the integration starts. A BLE-Loc device whose object no longer exists can also be deleted on its device page.
+- Deleting a node removes it from the live state at once instead of after the next server restart.
+- No new node firmware; the nodes stay on 0.4.0.
+
 ## 0.5.1
 
 - The live map has no second bar under the page header any more. Floor selection, the list button, *Bearbeiten* and *Aktualisieren* float over the map like the zoom buttons; the time of the last update shows on the refresh button.

@@ -228,7 +228,10 @@ public sealed class NodesController(AppDbContext db, NodeRuntime runtime, UdpTra
         await db.Fingerprints.Where(f => f.NodeId == id).ExecuteDeleteAsync(ct);
         live.NodeNames.TryRemove(id, out _);
         await udp.ReloadKeysAsync(ct);
+        // Without its key the node can no longer report; drop its status so snapshots stop listing it.
+        runtime.Nodes.TryRemove(id, out _);
         site.Invalidate();
+        live.Publish(new LiveEvent("removed", new { kind = "node", id }));
         Flash("Knoten gelöscht.");
         return RedirectToAction(nameof(Index));
     }

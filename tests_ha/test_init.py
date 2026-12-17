@@ -152,7 +152,7 @@ async def test_live_updates(hass: HomeAssistant, fake_server, config_entry) -> N
 async def test_new_and_removed_objects(
     hass: HomeAssistant, fake_server, config_entry
 ) -> None:
-    """New ids create entities; removed ids become unavailable and can return."""
+    """New ids create entities; removed ids lose them and can return."""
     await setup(hass, fake_server, config_entry)
 
     tag = {
@@ -174,9 +174,7 @@ async def test_new_and_removed_objects(
     await fake_server.push(
         {"type": "removed", "data": {"kind": "device", "id": "keys"}}
     )
-    await wait_for(
-        hass, lambda: state(hass, "sensor.schlussel_room") == STATE_UNAVAILABLE
-    )
+    await wait_for(hass, lambda: state(hass, "sensor.schlussel_room") is None)
 
     await fake_server.push({"type": "device", "data": tag})
     await wait_for(hass, lambda: state(hass, "sensor.schlussel_room") == "Büro")

@@ -61,6 +61,11 @@ EVENT_UNKNOWN_TRACKER: Final = f"{DOMAIN}_unknown_tracker"
 TRACKER_POLL_SECONDS: Final = 30
 
 
+def signal_removed(entry_id: str, kind: str) -> str:
+    """Dispatcher signal carrying a list of object ids removed from Home Assistant."""
+    return f"{DOMAIN}_{entry_id}_removed_{kind}"
+
+
 def signal_new(entry_id: str, kind: str) -> str:
     """Dispatcher signal carrying a list of newly seen object ids."""
     return f"{DOMAIN}_{entry_id}_new_{kind}"

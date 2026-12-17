@@ -2,40 +2,37 @@
 
 from __future__ import annotations
 
-from collections.abc import Callable
-
 import asyncio
 import json
 import logging
+from collections.abc import Callable
 from typing import Any
 
 import aiohttp
-
 from homeassistant.config_entries import ConfigEntry
 from homeassistant.core import HomeAssistant, callback
-from homeassistant.helpers import (
-    area_registry as ar,
-    device_registry as dr,
-    floor_registry as fr,
-)
+from homeassistant.helpers import area_registry as ar
+from homeassistant.helpers import device_registry as dr
+from homeassistant.helpers import floor_registry as fr
 from homeassistant.helpers.debounce import Debouncer
 from homeassistant.helpers.dispatcher import async_dispatcher_send
 
 from .api import BleLocAuthError, BleLocClient, BleLocConnectionError, BleLocError
 from .const import (
     DOMAIN,
+    EVENT_UNKNOWN_TRACKER,
     KIND_DEVICE,
     KIND_NODE,
     KIND_ROOM,
     KINDS,
     RECONNECT_MAX,
     RECONNECT_MIN,
+    TRACKER_POLL_SECONDS,
     signal_connection,
     signal_new,
-    signal_update,
-    EVENT_UNKNOWN_TRACKER,
-    TRACKER_POLL_SECONDS,
+    signal_removed,
     signal_trackers,
+    signal_update,
 )
 
 _LOGGER = logging.getLogger(__name__)
@@ -308,6 +305,7 @@ class BleLocHub:
                         self.hass,
                         signal_update(self.entry.entry_id, kind, str(object_id)),
                     )
+                self.async_remove_devices(kind, [str(object_id)])
         elif msg_type == "config_changed":
             try:
                 snapshot = await self.client.async_get_state()
@@ -378,6 +376,49 @@ class BleLocHub:
                 async_dispatcher_send(self.hass, signal_new(entry_id, kind), added)
             for oid in old_ids | set(new_objects):
                 async_dispatcher_send(self.hass, signal_update(entry_id, kind, oid))
+            # An empty list may be a server fault; deletions also arrive as "removed".
+            gone = [oid for oid in old_ids if oid not in new_objects]
+            if gone and new_objects:
+                self.async_remove_devices(kind, gone)
+
+    def object_of(self, identifier: str) -> tuple[str, str] | None:
+        """Kind and id of the object behind a device identifier of this server."""
+        for kind in KINDS:
+            prefix = f"{self.server_id}_{kind}_"
+            if identifier.startswith(prefix):
+                return kind, identifier[len(prefix) :]
+        return None
+
+    @callback
+    def async_remove_devices(self, kind: str, object_ids: list[str]) -> None:
+        """Remove the Home Assistant devices, and with them the entities, of deleted objects."""
+        dev_reg = dr.async_get(self.hass)
+        entry_id = self.entry.entry_id
+        for object_id in object_ids:
+            device = dev_reg.async_get_device_by_identifier(
+                (DOMAIN, f"{self.server_id}_{kind}_{object_id}"), entry_id
+            )
+            if device is not None:
+                dev_reg.async_update_device(device.id, remove_config_entry_id=entry_id)
+        async_dispatcher_send(self.hass, signal_removed(entry_id, kind), object_ids)
+
+    @callback
+    def async_remove_stale_devices(self) -> None:
+        """Remove devices of objects the server no longer knows, for example from before an update."""
+        dev_reg = dr.async_get(self.hass)
+        stale: dict[str, list[str]] = {}
+        for device in dr.async_entries_for_config_entry(dev_reg, self.entry.entry_id):
+            for domain, identifier in device.identifiers:
+                found = self.object_of(identifier) if domain == DOMAIN else None
+                if found is None:
+                    continue
+                kind, object_id = found
+                # Skip a kind the server lists nothing for: that may be a fault, not a deletion.
+                if self.objects[kind] and object_id not in self.objects[kind]:
+                    stale.setdefault(kind, []).append(object_id)
+        for kind, object_ids in stale.items():
+            _LOGGER.debug("Removing %d stale %s devices", len(object_ids), kind)
+            self.async_remove_devices(kind, object_ids)
 
     @callback
     def _set_connected(self, connected: bool) -> None:

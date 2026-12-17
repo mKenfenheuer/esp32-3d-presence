@@ -6,8 +6,8 @@ from homeassistant.config_entries import ConfigEntry
 from homeassistant.const import CONF_API_KEY, CONF_HOST, CONF_PORT, Platform
 from homeassistant.core import HomeAssistant
 from homeassistant.exceptions import ConfigEntryAuthFailed, ConfigEntryNotReady
-from homeassistant.helpers import device_registry as dr
 from homeassistant.helpers import config_validation as cv
+from homeassistant.helpers import device_registry as dr
 from homeassistant.helpers.aiohttp_client import async_get_clientsession
 from homeassistant.helpers.typing import ConfigType
 
@@ -64,6 +64,7 @@ async def async_setup_entry(hass: HomeAssistant, entry: BleLocConfigEntry) -> bo
     hub.server_device_id = server_device.id
 
     await hass.config_entries.async_forward_entry_setups(entry, PLATFORMS)
+    hub.async_remove_stale_devices()
     hub.async_assign_room_areas()
     hub.async_start()
     entry.async_on_unload(hub.async_stop)
@@ -77,3 +78,19 @@ async def async_setup_entry(hass: HomeAssistant, entry: BleLocConfigEntry) -> bo
 async def async_unload_entry(hass: HomeAssistant, entry: BleLocConfigEntry) -> bool:
     """Unload a config entry."""
     return await hass.config_entries.async_unload_platforms(entry, PLATFORMS)
+
+
+async def async_remove_config_entry_device(
+    hass: HomeAssistant, entry: BleLocConfigEntry, device_entry: dr.DeviceEntry
+) -> bool:
+    """Allow deleting a device whose object no longer exists on the server."""
+    hub = entry.runtime_data
+    for domain, identifier in device_entry.identifiers:
+        if domain != DOMAIN:
+            continue
+        if identifier == hub.server_id:
+            return False
+        found = hub.object_of(identifier)
+        if found is not None:
+            return hub.get(*found) is None
+    return True

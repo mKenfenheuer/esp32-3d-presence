@@ -18,6 +18,7 @@ from .const import (
     KIND_ROOM,
     signal_connection,
     signal_new,
+    signal_removed,
     signal_update,
 )
 from .hub import BleLocHub
@@ -116,5 +117,16 @@ def setup_platform_entities(
         hub.entry.async_on_unload(
             async_dispatcher_connect(
                 hass, signal_new(hub.entry.entry_id, kind), _add_new
+            )
+        )
+
+        @callback
+        def _forget(object_ids: list[str], created=created) -> None:
+            # The registry removed their entities; an object that comes back gets new ones.
+            created.difference_update(object_ids)
+
+        hub.entry.async_on_unload(
+            async_dispatcher_connect(
+                hass, signal_removed(hub.entry.entry_id, kind), _forget
             )
         )

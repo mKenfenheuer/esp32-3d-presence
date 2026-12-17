@@ -614,6 +614,10 @@ class BleLocPanel extends HTMLElement {
     const root = this.shadowRoot;
     root.addEventListener("click", (e) => this._onClick(e));
     root.addEventListener("change", (e) => this._onChange(e));
+    // Catch up on the counts the open floor list skipped.
+    root.addEventListener("focusout", (e) => {
+      if (e.target === this.$floor) this._render("header");
+    });
     root.addEventListener("input", (e) => this._onInput(e));
     root.addEventListener("submit", (e) => {
       e.preventDefault();
@@ -890,16 +894,21 @@ class BleLocPanel extends HTMLElement {
 
     const floors = this._floors();
     this.$floorSelect.classList.toggle("hidden", !floors.length);
-    if (floors.length) {
+    // While the list is open, live updates leave it alone: replacing its options would close it and undo the choice.
+    if (floors.length && this.shadowRoot.activeElement !== this.$floor) {
       const devices = this._devices();
-      const options = floors
-        .map((f) => {
-          const count = devices.filter((d) => d.home && d.floor_id === f.id).length;
-          return `<option value="${esc(f.id)}" ${f.id === this._floorId ? "selected" : ""}>${esc(f.name)} (${count})</option>`;
-        })
-        .join("");
-      if (this.$floor.innerHTML !== options) this.$floor.innerHTML = options;
-      this.$floor.value = this._floorId ?? "";
+      const key = floors.map((f) => f.id).join("\n");
+      if (this._floorKey !== key) {
+        this.$floor.innerHTML = floors.map((f) => `<option value="${esc(f.id)}"></option>`).join("");
+        this._floorKey = key;
+      }
+      floors.forEach((f, i) => {
+        const count = devices.filter((d) => d.home && d.floor_id === f.id).length;
+        const text = `${f.name} (${count})`;
+        const option = this.$floor.options[i];
+        if (option && option.text !== text) option.text = text;
+      });
+      if (this.$floor.value !== (this._floorId ?? "")) this.$floor.value = this._floorId ?? "";
       this.$floor.ariaLabel = t("f_floor");
     }
     this.$updated.textContent = this._lastUpdate
