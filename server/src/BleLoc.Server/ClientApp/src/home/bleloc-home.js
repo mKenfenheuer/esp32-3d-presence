@@ -541,8 +541,9 @@ class BleLocPanel extends HTMLElement {
 
   _build() {
     this._built = true;
-    this.shadowRoot.innerHTML = `
-      <style>${STYLES}</style>
+    // In the web UI the page header already carries title and tabs: the bar floats over the map instead of adding a second one.
+    const floating = this.hasAttribute("standalone");
+    const header = `
       <div class="header">
         <ha-menu-button></ha-menu-button>
         <button class="header-button menu-fallback hidden" data-a="menu" title="${esc(this._t("menu"))}">${icon(I.mdiMenu)}</button>
@@ -551,9 +552,14 @@ class BleLocPanel extends HTMLElement {
         <label class="floor-select hidden"><span class="dot"></span><select></select></label>
         <div class="spacer"></div>
         <span class="updated"></span>
-        <button class="header-button hidden" data-a="edit">${icon(I.mdiPencilOutline)}</button>
-        <button class="header-button" data-a="refresh">${icon(I.mdiRefresh)}</button>
-      </div>
+        <div class="bar-actions">
+          <button class="header-button hidden" data-a="edit">${icon(I.mdiPencilOutline)}</button>
+          <button class="header-button" data-a="refresh">${icon(I.mdiRefresh)}</button>
+        </div>
+      </div>`;
+    this.shadowRoot.innerHTML = `
+      <style>${STYLES}</style>
+      ${floating ? "" : header}
       <div class="progress hidden"></div>
       <div class="content">
         <aside class="sidebar">
@@ -563,6 +569,7 @@ class BleLocPanel extends HTMLElement {
           <div class="side-body"></div>
         </aside>
         <main class="canvas">
+          ${floating ? header : ""}
           <div class="map"><svg xmlns="http://www.w3.org/2000/svg"><g class="world"></g><g class="marks"></g></svg></div>
           <div class="issues-slot"></div>
           <div class="state-slot"></div>
@@ -898,6 +905,7 @@ class BleLocPanel extends HTMLElement {
     this.$updated.textContent = this._lastUpdate
       ? t("updated", { time: new Date(this._lastUpdate).toLocaleTimeString(this._lang) })
       : "";
+    this.shadowRoot.querySelector('[data-a="refresh"]')?.setAttribute("title", this.$updated.textContent);
   }
 
   _renderLayout() {
@@ -1238,7 +1246,9 @@ class BleLocPanel extends HTMLElement {
     }
     if (this.$issues.innerHTML !== html) this.$issues.innerHTML = html;
     const banner = this.$issues.firstElementChild;
-    const inset = banner ? banner.offsetHeight + 12 : 0;
+    // Space the floating bar and the hint card take at the top of the map.
+    const bar = this.hasAttribute("standalone") ? 52 : 0;
+    const inset = banner ? banner.offsetTop + banner.offsetHeight : bar;
     if (Math.abs(inset - (this._topInset ?? 0)) > 2) {
       this._topInset = inset;
       if (!this._interacted) {

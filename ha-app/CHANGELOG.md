@@ -1,5 +1,11 @@
 # Changelog
 
+## 0.5.1
+
+- The live map has no second bar under the page header any more. Floor selection, the list button, *Bearbeiten* and *Aktualisieren* float over the map like the zoom buttons; the time of the last update shows on the refresh button.
+- On phones the hint card keeps its close button in the same row, so it no longer leaves an empty line.
+- No new node firmware; the nodes stay on 0.4.0.
+
 ## 0.5.0
 
 - One web UI: the BLE-Loc page of the integration and its sidebar entry are gone. The app's web UI opens from the sidebar entry **BLE-Loc** and starts with the live map that page had: floors, devices, nodes and trackers, the details pane, placing nodes by drag and drop and adding devices by name. The other tabs stay as before. In the Companion app the page uses the mobile layout.

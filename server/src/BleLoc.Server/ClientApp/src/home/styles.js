@@ -31,6 +31,25 @@ export const STYLES = `
 /* In the web UI the page header carries the menu and the title; the element fills the space below it. */
 :host([standalone]) { height: 100%; }
 :host([standalone]) ha-menu-button, :host([standalone]) .menu-fallback, :host([standalone]) .main-title { display: none !important; }
+:host([standalone]) .header {
+  position: absolute; top: 12px; left: 12px; right: 12px; z-index: 3; height: 40px; padding: 0; gap: 8px;
+  background: none; border: none; color: var(--primary-text-color); pointer-events: none;
+}
+:host([standalone]) .header > * { pointer-events: auto; }
+:host([standalone]) .header .spacer { pointer-events: none; }
+:host([standalone]) .updated { display: none; }
+:host([standalone]) .header > .header-button, :host([standalone]) .floor-select, :host([standalone]) .bar-actions {
+  background: var(--card-background-color, #fff); border: 1px solid var(--divider-color);
+  box-shadow: var(--ha-card-box-shadow, 0 2px 6px rgba(0, 0, 0, .15));
+}
+:host([standalone]) .header > .header-button { border-radius: 12px; }
+:host([standalone]) .floor-select { height: 40px; border-radius: 20px; margin-left: 0; }
+:host([standalone]) .bar-actions { display: flex; border-radius: 12px; overflow: hidden; }
+:host([standalone]) .bar-actions .header-button { border-radius: 0; }
+:host([standalone]) .bar-actions .header-button:hover { background: var(--secondary-background-color); }
+:host([standalone]) .bar-actions .header-button.active { background: var(--secondary-background-color); color: var(--primary-color); }
+:host([standalone]) .header-button svg { width: 20px; height: 20px; }
+:host([standalone]) .issues { top: 64px; }
 * { box-sizing: border-box; }
 svg { width: 24px; height: 24px; fill: currentColor; flex: none; }
 button:focus-visible, input:focus-visible, select:focus-visible { outline: 2px solid var(--primary-color); outline-offset: 2px; }
@@ -59,6 +78,7 @@ button:focus-visible, input:focus-visible, select:focus-visible { outline: 2px s
   color: inherit; padding: 0 4px; cursor: pointer; max-width: 260px; outline: none;
 }
 .floor-select option { color: var(--primary-text-color); background: var(--card-background-color); }
+.bar-actions { display: flex; align-items: center; gap: 4px; }
 .updated { font-size: 13px; opacity: .8; margin-right: 8px; white-space: nowrap; }
 .header-button {
   width: 40px; height: 40px; border: none; border-radius: 50%; background: none; color: inherit;
@@ -98,7 +118,7 @@ button:focus-visible, input:focus-visible, select:focus-visible { outline: 2px s
 :host([narrow]) .sidebar { left: 0; width: min(320px, 90vw); }
 :host([narrow]) .details { right: 0; left: 0; width: auto; }
 :host([narrow]) .scrim:not(.hidden) { display: block; position: absolute; inset: 0; z-index: 3; background: rgba(0, 0, 0, .32); }
-:host([narrow]) .issues { flex-direction: column; align-items: stretch; padding: 6px 6px 6px 12px; }
+:host([narrow]) .issues { align-items: flex-start; padding: 6px 4px 6px 12px; }
 :host([narrow]) .issues li { flex-wrap: wrap; font-size: 13px; }
 :host([narrow]) .issue-actions { justify-content: flex-end; }
 
