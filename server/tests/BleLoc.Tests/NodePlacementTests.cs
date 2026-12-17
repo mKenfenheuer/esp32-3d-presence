@@ -112,4 +112,35 @@ public class NodePlacementTests
         Assert.NotNull(est);
         Assert.Equal(ost.Index, est.RoomIndex);
     }
+
+    [Fact]
+    public void An_uncalibrated_device_does_not_outweigh_the_node_beacons()
+    {
+        // The new node hangs in the west room. Two phones without calibrated reference level were
+        // located in the east room: one reads 12 dB too strong, the other 4 dB too weak. A shared
+        // receiver offset cannot explain both, and with the old fixed error of 3.5 dB per spot the
+        // strong one pulled the suggestion 2.5 m towards the door.
+        var site = TestSite.Build(TestSite.TwoRooms());
+        var anchors = Observe(site, 0, 2, 6, rxOffset: 0, noise: 1, seed: 7, beaconsBothWays: false);
+        var s = site.Settings;
+        var strong = new List<(double X, double Y)>();
+        for (var x = 6.0; x < 8; x += 1) for (var y = 2.5; y < 6; y += 1) strong.Add((x, y));
+        var weak = new List<(double X, double Y)>();
+        for (var x = 8.0; x < 10; x += 1) for (var y = 1.5; y < 7; y += 1.5) weak.Add((x, y));
+        foreach (var (spots, bias) in new[] { (strong, 12.0), (weak, -4.0) })
+        {
+            var sigma = BleLoc.Server.Services.NodePlacementService.DeviceAnchorSigma(40, spots.Count, s.DeviceBiasSigmaDb);
+            foreach (var (x, y) in spots)
+            {
+                var z = s.CarryHeight;
+                var d = Math.Sqrt((x - 2) * (x - 2) + (y - 6) * (y - 6) + (z - 1.2) * (z - 1.2));
+                var gain = PathLoss.Gain(d, s.DefaultAbsorption) - site.Floors[0].WallLoss(2, 6, x, y) + bias;
+                anchors.Add(new(0, x, y, z, 0, s.DefaultAbsorption, gain, sigma, true, "device"));
+            }
+        }
+        var est = NodeLocator.Locate(site, anchors, roomIndex: null);
+        Assert.NotNull(est);
+        Assert.Equal("west", site.Rooms[est.RoomIndex].Id);
+        Assert.True(Dist(est.X - 2, est.Y - 6) < 1.5, $"error {Dist(est.X - 2, est.Y - 6):0.0} m");
+    }
 }

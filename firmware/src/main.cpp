@@ -18,6 +18,7 @@
 #include "led.h"
 #include "measurement.h"
 #include "network.h"
+#include "ota.h"
 #include "settings.h"
 #include "transport.h"
 #include "webui.h"
@@ -97,6 +98,9 @@ extern "C" void app_main(void) {
 
   if (!prov.complete()) {
     ESP_LOGW(TAG, "not provisioned: set it up at http://%s.local/ or via the hotspot", network::hostname());
+    // Nothing can confirm this image without a server, and a reboot after setup
+    // must not roll back to whatever firmware was on the node before.
+    ota::mark_valid();
     // Without WLAN credentials, the Home Assistant Companion app can send them via Improv.
     if (!BLELOC_ETHERNET && !prov.has_wifi()) improv_ble::start(node_id);
     return;

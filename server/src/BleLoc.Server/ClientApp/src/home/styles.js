@@ -326,6 +326,7 @@ dd { margin: 0; overflow-wrap: anywhere; min-width: 0; }
 .message { font-size: 13px; padding: 8px 12px; border-radius: 8px; background: var(--secondary-background-color); margin: 8px 0; }
 .message.error { color: var(--error-color, #db4437); }
 .hint { color: var(--secondary-text-color); font-size: 13px; line-height: 1.45; margin: 8px 0; }
+.hint.warn { color: var(--warning-color, #ffa600); }
 .form { display: flex; flex-direction: column; gap: 12px; margin: 8px 0 4px; }
 .form .grid { display: grid; grid-template-columns: repeat(3, 1fr); gap: 12px; }
 .form label { display: flex; flex-direction: column; gap: 4px; font-size: 12px; color: var(--secondary-text-color); min-width: 0; }

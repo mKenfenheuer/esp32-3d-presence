@@ -203,6 +203,7 @@ const STRINGS = {
     suggestion_basis_both: "Worked out from {nodes} node(s) and {devices} device position(s), pulled towards the Home Assistant area.",
     suggestion_none: "No suggestion yet. The server listens to what this node hears and suggests a position after a few minutes. It gets there faster if the node's device has an area in Home Assistant.",
     suggestion_floor_unsure: "The floor is not certain yet ({pct} %).",
+    suggestion_offline: "Offline and therefore not used: {nodes}. The suggestion gets better once they are back.",
     suggestion_hears: "Hears",
     accept_suggestion: "Use suggestion",
     t_suggestion: "{name} is on the map at the suggested position.",
@@ -397,6 +398,7 @@ const STRINGS = {
     suggestion_basis_both: "Berechnet aus {nodes} Knoten und {devices} Gerätepositionen, in Richtung des Home-Assistant-Bereichs gewichtet.",
     suggestion_none: "Noch kein Vorschlag. Der Server wertet aus, was dieser Knoten hört, und schlägt nach einigen Minuten eine Position vor. Schneller geht es, wenn das Gerät des Knotens in Home Assistant einen Bereich hat.",
     suggestion_floor_unsure: "Das Geschoss ist noch unsicher ({pct} %).",
+    suggestion_offline: "Offline und deshalb nicht genutzt: {nodes}. Der Vorschlag wird genauer, sobald sie wieder senden.",
     suggestion_hears: "Hört",
     accept_suggestion: "Vorschlag übernehmen",
     t_suggestion: "{name} steht an der vorgeschlagenen Position.",
@@ -1679,6 +1681,7 @@ class BleLocPanel extends HTMLElement {
     return `<h3>${esc(t("suggestion"))}</h3>
       <p class="suggestion">${text}</p>
       <p class="hint">${basis}${unsure}</p>
+      ${p.offline_nodes?.length ? `<p class="hint warn">${esc(t("suggestion_offline", { nodes: p.offline_nodes.join(", ") }))}</p>` : ""}
       ${rows.length ? `<dl class="signals">${rows.map(([k, v]) => `<dt>${esc(k)}</dt><dd>${esc(v)}</dd>`).join("")}</dl>` : ""}
       <div class="actions">
         <button class="action primary" data-a="accept-suggestion" data-v="${esc(n.id)}" ${this._busy ? "disabled" : ""}>${icon(I.mdiMapMarkerCheck)}${esc(t("accept_suggestion"))}</button>

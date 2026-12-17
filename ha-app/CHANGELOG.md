@@ -1,5 +1,11 @@
 # Changelog
 
+## 0.7.2
+
+- Devices weigh less in the position suggestion for a new node. A device without calibrated reference level was trusted like a node: one MacBook that the new node received strongly pulled the suggestion for a node in the bedroom into the hallway. Now the uncertainty of the device's reference level enters every one of its measurements, and many spots of one device count no more than the device as a whole. In a test with two such devices, the error drops from 2.5 m to 0.6 m.
+- The suggestion names placed nodes that are offline, because they neither send nor hear beacons and the suggestion is coarser without them.
+- Node firmware 0.4.1: a node without setup confirms new firmware at once. A node that moved from ESPHome to the BLE-Loc firmware over the air would otherwise fall back to ESPHome at the first restart after setup. Existing nodes can update but need not.
+
 ## 0.7.1
 
 - The position suggestion lists the five placed nodes the new node hears best, with their level, so a wrong suggestion can be traced. `GET /api/v1/placement` returns all signals behind a suggestion as `signals`.
