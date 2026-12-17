@@ -195,6 +195,12 @@ public partial class Program
                 if (await ScenarioImporter.ImportIfEmptyAsync(db, Scenario.Load(seed)))
                     app.Logger.LogInformation("Imported scenario {Scenario}", seed);
             }
+
+            // Placed nodes take their names from the site model; the others need this list,
+            // or they show their id after a restart until someone renames them.
+            var live = app.Services.GetRequiredService<LiveState>();
+            foreach (var n in await db.Nodes.AsNoTracking().Select(n => new { n.Id, n.Name }).ToListAsync())
+                live.NodeNames[n.Id] = string.IsNullOrEmpty(n.Name) ? n.Id : n.Name;
         }
 
         await app.Services.GetRequiredService<SettingsService>().LoadAsync();

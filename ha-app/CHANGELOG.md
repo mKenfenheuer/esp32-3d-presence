@@ -1,5 +1,10 @@
 # Changelog
 
+## 0.7.1
+
+- Nodes that are not on the map keep their name after a server restart. Before, the web UI and Home Assistant showed their id until the next rename.
+- No new node firmware; the nodes stay on 0.4.0.
+
 ## 0.7.0
 
 - Position suggestions for new nodes: for a node that is not on the map, the server works out where it hangs from the beacons of the placed nodes, from the devices whose position it already knows and from what the placed nodes hear of the new node. ESPHome nodes, which only listen, get a suggestion from the devices alone. The map shows it as a dashed marker with its spread; *Vorschlag übernehmen* in the node's details or while placing puts the node there. In the demo house the suggestions land 0.5 to 0.6 m from the real position.
