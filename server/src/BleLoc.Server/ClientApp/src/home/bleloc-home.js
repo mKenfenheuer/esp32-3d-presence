@@ -399,6 +399,9 @@ const DEVICE_ICONS = {
 const SETUP_ICONS = { private: I.mdiCellphone, findmy: I.mdiTagSearch, ibeacon: I.mdiBluetooth, fixed: I.mdiBluetooth };
 
 const ESC = { "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" };
+// ESPHome devices with the bleloc component report board "esphome" and the ESPHome version.
+const isEsphome = (n) => String(n?.board ?? "").toLowerCase().startsWith("esphome");
+const fwText = (n) => (n?.firmware ? (isEsphome(n) ? `ESPHome ${n.firmware}` : n.firmware) : "");
 const esc = (value) => String(value ?? "").replace(/[&<>"']/g, (c) => ESC[c]);
 const icon = (path) => `<svg viewBox="0 0 24 24"><path d="${path}"></path></svg>`;
 const clamp = (v, lo, hi) => Math.min(hi, Math.max(lo, v));
@@ -1018,7 +1021,7 @@ class BleLocPanel extends HTMLElement {
         secondary: [this._room(n.room_id)?.name, n.floor_id && n.floor_id !== this._floorId ? floorName(n.floor_id) : null]
           .filter(Boolean)
           .join(" · "),
-        count: n.update_available ? `↑ ${n.firmware_latest}` : n.firmware ?? "",
+        count: n.update_available ? `↑ ${n.firmware_latest}` : fwText(n),
         countClass: n.update_available ? "update" : "",
         ring: "var(--bl-node-color)",
         path: I.mdiAccessPoint,
@@ -1032,7 +1035,7 @@ class BleLocPanel extends HTMLElement {
         id: d.id,
         name: d.name || d.id,
         secondary: d.address,
-        count: d.firmware ?? "",
+        count: fwText(d),
         ring: "var(--bl-node-color)",
         path: I.mdiAccessPointNetwork,
         dashed: true,
@@ -1601,7 +1604,7 @@ class BleLocPanel extends HTMLElement {
     const room = this._room(n.room_id)?.name;
     const chips = [
       this._chip(n.online ? t("online") : t("offline"), n.online ? "var(--bl-good-color)" : "var(--bl-poor-color)"),
-      n.firmware ? this._chip(`${t("f_firmware")} ${n.firmware}`) : "",
+      n.firmware ? this._chip(isEsphome(n) ? fwText(n) : `${t("f_firmware")} ${n.firmware}`) : "",
       n.update_available ? this._chip(`↑ ${n.firmware_latest}`, "var(--bl-fair-color)") : "",
       n.ota_status?.startsWith("downloading") ? this._chip(t("ota_running", { pct: n.ota_status.match(/\d+/)?.[0] ?? "…" }), "var(--primary-color)") : "",
       !n.floor_id ? this._chip(t("unplaced")) : "",
@@ -1736,7 +1739,7 @@ class BleLocPanel extends HTMLElement {
       dashed: true,
       title: d.name || d.id,
       subtitle: `${t("discovered_sub")} · ${d.address}`,
-      chips: [d.board ? this._chip(d.board) : "", d.firmware ? this._chip(`${t("f_firmware")} ${d.firmware}`) : ""].filter(Boolean),
+      chips: [d.board && !isEsphome(d) ? this._chip(d.board) : "", d.firmware ? this._chip(isEsphome(d) ? fwText(d) : `${t("f_firmware")} ${d.firmware}`) : ""].filter(Boolean),
     })}
       <nav role="tablist"><button role="tab" class="active" aria-selected="true">${esc(t("tab_overview"))}</button></nav>
       <div class="body">

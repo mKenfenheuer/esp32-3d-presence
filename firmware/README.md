@@ -12,6 +12,7 @@ The firmware is an independent implementation based on the Bluetooth Core Specif
 | `waveshare-c6-lcd147` | Waveshare ESP32-C6-LCD-1.47 | ESP32-C6 | WS2812 RGB LED, GPIO8 (display not used) | GPIO9 (BOOT) | 200 |
 | `atoms3lite` | M5Stack Atom S3 Lite | ESP32-S3 | WS2812 RGB LED, GPIO35 | GPIO41 | 150 |
 | `xiao-esp32s3` | Seeed Studio XIAO ESP32S3 | ESP32-S3 | yellow LED, GPIO21, active low | GPIO0 (BOOT) | 150 |
+| `waveshare-s3-zero` | Waveshare ESP32-S3-Zero | ESP32-S3 | WS2812 RGB LED, GPIO21 | GPIO0 (BOOT) | 150 |
 | `esp32c3` | ESP32-C3-DevKitM-1 | ESP32-C3 | WS2812 RGB LED, GPIO8 | GPIO9 | 100 |
 | `esp32poe` | Olimex ESP32-POE | ESP32 | none | GPIO34 (BUT1) | 45 |
 
@@ -157,7 +158,7 @@ pio run -e nanoc6 -t upload         # flash the normal firmware afterwards
 
 ## Known limits
 
-- The firmware builds for all six boards. On a Waveshare ESP32-C6-LCD-1.47 (then still with the `nanoc6` build), the hotspot, web UI, login, settings storage, WLAN scan and fallback hotspot passed the self-test, and the BLE setup passed a test with a Bluetooth client on a Mac (discovery, device info, identify, WLAN scan, rejected packets, failed WLAN connection). Joining the hotspot from a phone, radio behaviour with a real server, enrollment with iOS and Android, Ethernet and OTA still need a test on real hardware.
+- The firmware builds for all seven boards. On a Waveshare ESP32-C6-LCD-1.47 (then still with the `nanoc6` build), the hotspot, web UI, login, settings storage, WLAN scan and fallback hotspot passed the self-test, and the BLE setup passed a test with a Bluetooth client on a Mac (discovery, device info, identify, WLAN scan, rejected packets, failed WLAN connection). Joining the hotspot from a phone, radio behaviour with a real server, enrollment with iOS and Android, Ethernet and OTA still need a test on real hardware.
 - WLAN and Bluetooth share one antenna. While the node transmits, it misses advertisements. The `esp32poe` board avoids this with Ethernet.
 
 ## License

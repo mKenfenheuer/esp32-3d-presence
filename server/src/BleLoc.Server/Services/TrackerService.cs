@@ -202,7 +202,7 @@ public sealed class TrackerService(EngineClock clock, NodeRuntime runtime, IServ
             random = entry.AddressRandom;
             nodes = entry.RssiByNode.OrderByDescending(kv => kv.Value).Select(kv => kv.Key).ToList();
         }
-        var nodeId = nodes.FirstOrDefault(n => runtime.Nodes.TryGetValue(n, out var s) && s.Online && FirmwareVersion.Compare(s.Firmware, SoundFirmware) >= 0);
+        var nodeId = nodes.FirstOrDefault(n => runtime.Nodes.TryGetValue(n, out var s) && s.Online && !s.IsEsphome && FirmwareVersion.Compare(s.Firmware, SoundFirmware) >= 0);
         if (nodeId is null) return (false, $"Kein Knoten in der Nähe kann Töne auslösen, dafür braucht er Firmware {SoundFirmware}. Aktualisiere die Knoten unter Knoten.");
 
         var command = new Command

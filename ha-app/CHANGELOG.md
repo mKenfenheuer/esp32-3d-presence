@@ -1,5 +1,12 @@
 # Changelog
 
+## 0.6.0
+
+- ESPHome component: an ESP32 that already runs ESPHome becomes a BLE-Loc node with `bleloc:` in its YAML, next to its other tasks and next to the Bluetooth proxy. It reports what `esp32_ble_tracker` receives over the same signed protocol as the BLE-Loc firmware and locates phones with a known IRK, iBeacons, Find My devices and trackers. Adopt it like a node in the web UI or in Home Assistant; a fixed key in the YAML also works. Instructions in `esphome/README.md`.
+- ESPHome nodes only listen. Pairing a phone, tracker sounds, the calibration beacon and firmware updates stay with nodes that run the BLE-Loc firmware; the server picks those for these tasks. *Identifizieren* runs the `on_identify` actions of the YAML.
+- The web UI shows ESPHome nodes with their ESPHome version. In Home Assistant the node device carries the model *ESPHome node* and the MAC address of the ESPHome device.
+- Node firmware for the Waveshare ESP32-S3-Zero (build `waveshare-s3-zero`, RGB LED on GPIO21). The firmware itself stays 0.4.0; existing nodes need no update.
+
 ## 0.5.2
 
 - The floor list on the live map stays open while positions update. Before, every live update rebuilt it, so it closed again and kept the old floor.

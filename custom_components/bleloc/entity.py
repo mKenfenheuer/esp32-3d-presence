@@ -6,7 +6,11 @@ from collections.abc import Callable, Iterable
 from typing import Any
 
 from homeassistant.core import HomeAssistant, callback
-from homeassistant.helpers.device_registry import DeviceInfo
+from homeassistant.helpers.device_registry import (
+    CONNECTION_NETWORK_MAC,
+    DeviceInfo,
+    format_mac,
+)
 from homeassistant.helpers.dispatcher import async_dispatcher_connect
 from homeassistant.helpers.entity import Entity
 from homeassistant.helpers.entity_platform import AddConfigEntryEntitiesCallback
@@ -69,6 +73,15 @@ class BleLocEntity(Entity):
         if self.kind == KIND_NODE:
             info["sw_version"] = data.get("firmware")
             info["serial_number"] = self.object_id
+            if str(data.get("board") or "").lower().startswith("esphome"):
+                # An ESPHome device with the bleloc component: its node id is the MAC
+                # address the ESPHome integration registers for the same hardware.
+                info["model"] = "ESPHome node"
+                if data.get("firmware"):
+                    info["sw_version"] = f"ESPHome {data['firmware']}"
+                info["connections"] = {
+                    (CONNECTION_NETWORK_MAC, format_mac(self.object_id))
+                }
         return info
 
     async def async_added_to_hass(self) -> None:

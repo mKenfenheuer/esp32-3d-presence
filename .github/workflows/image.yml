@@ -27,7 +27,7 @@ jobs:
           path: ~/.platformio
           key: platformio-${{ hashFiles('firmware/platformio.ini') }}
       - run: pip install --quiet platformio
-      - run: pio run -e nanoc6 -e waveshare-c6-lcd147 -e atoms3lite -e xiao-esp32s3 -e esp32c3 -e esp32poe
+      - run: pio run -e nanoc6 -e waveshare-c6-lcd147 -e atoms3lite -e xiao-esp32s3 -e waveshare-s3-zero -e esp32c3 -e esp32poe
         working-directory: firmware
       - run: python tools/bundle.py ../server/firmware-bundle
         working-directory: firmware

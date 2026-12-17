@@ -27,6 +27,8 @@ Home Assistant stores the admin password and the Wi-Fi settings in the server en
 
 Home Assistant sends the key once over plain HTTP in the local network. Nodes that already have a key or an admin password reject the adoption; use **Factory reset** on the node's web page to adopt such a node again. To skip a node, choose **Ignore** on its discovery card.
 
+**ESPHome devices:** an ESP32 that already runs ESPHome becomes a node with the `bleloc` component, see [esphome/README.md](https://github.com/mKenfenheuer/esp32-3d-presence/blob/main/esphome/README.md). After the upload it appears as **BLE-Loc node XXXXXX** like a node with Wi-Fi; confirm it there or choose *Übernehmen* under **Knoten** in the web UI. ESPHome nodes only listen: pairing, tracker sounds and firmware updates stay with BLE-Loc firmware nodes.
+
 **Without Home Assistant:** join the node's setup hotspot `BLE-Loc-XXXXXX` and enter Wi-Fi data, the key from **Knoten → Add** in the web UI and an admin password on its web page.
 
 ## Network

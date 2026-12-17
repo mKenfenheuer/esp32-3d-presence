@@ -1,0 +1,50 @@
+# Example: an ESP32 that reports to BLE-Loc next to its other tasks.
+# Build with: esphome compile examples/bleloc-node.yaml
+substitutions:
+  name: bleloc-esphome-test
+
+esphome:
+  name: ${name}
+  friendly_name: BLE-Loc ESPHome Test
+
+esp32:
+  board: esp32-c3-devkitm-1
+  framework:
+    type: esp-idf
+
+logger:
+api:
+ota:
+  - platform: esphome
+
+wifi:
+  ssid: example
+  password: example-password
+
+external_components:
+  - source:
+      type: local
+      path: ../components
+    components: [bleloc]
+
+esp32_ble_tracker:
+  scan_parameters:
+    active: false
+    interval: 320ms
+    window: 300ms
+
+bluetooth_proxy:
+  active: true
+
+bleloc:
+  on_identify:
+    - logger.log:
+        format: "Identify for %u s"
+        args: ["(unsigned) seconds"]
+
+button:
+  - platform: template
+    name: BLE-Loc zurücksetzen
+    entity_category: config
+    on_press:
+      - bleloc.reset:

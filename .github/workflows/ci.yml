@@ -42,12 +42,29 @@ jobs:
       - run: pip install --quiet platformio
       - run: pio test -e native
         working-directory: firmware
-      - run: pio run -e nanoc6 -e waveshare-c6-lcd147 -e atoms3lite -e xiao-esp32s3 -e esp32c3 -e esp32poe
+      - run: python esphome/sync_sources.py --check
+      - run: pio run -e nanoc6 -e waveshare-c6-lcd147 -e atoms3lite -e xiao-esp32s3 -e waveshare-s3-zero -e esp32c3 -e esp32poe
         working-directory: firmware
       - uses: actions/upload-artifact@v4
         with:
           name: firmware
           path: firmware/.pio/build/*/firmware*.bin
+
+  esphome:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.13"
+      - uses: actions/cache@v4
+        with:
+          path: |
+            ~/.cache/esphome
+            ~/.platformio
+          key: esphome-2026.12.1
+      - run: pip install --quiet "esphome==2026.12.1"
+      - run: esphome compile esphome/examples/bleloc-node.yaml
 
   home-assistant:
     runs-on: ubuntu-latest

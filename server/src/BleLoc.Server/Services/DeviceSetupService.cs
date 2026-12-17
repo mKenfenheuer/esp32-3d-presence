@@ -176,7 +176,13 @@ public sealed class DeviceSetupService(
     private string? PairingNode(NearbyDto n) => (n.RssiByNode ?? new Dictionary<string, double>())
         .OrderByDescending(kv => kv.Value)
         .Select(kv => kv.Key)
-        .FirstOrDefault(id => runtime.Nodes.TryGetValue(id, out var s) && s.Online && FirmwareVersion.Compare(s.Firmware, PairFirmware) >= 0);
+        .FirstOrDefault(id => runtime.Nodes.TryGetValue(id, out var s) && s.Online && !s.IsEsphome && FirmwareVersion.Compare(s.Firmware, PairFirmware) >= 0);
+
+    /// <summary>Strongest online node that receives the device and runs the BLE-Loc firmware (ENROLL_START).</summary>
+    private string? EnrollingNode(NearbyDto n) => (n.RssiByNode ?? new Dictionary<string, double>())
+        .OrderByDescending(kv => kv.Value)
+        .Select(kv => kv.Key)
+        .FirstOrDefault(id => runtime.Nodes.TryGetValue(id, out var s) && s.Online && !s.IsEsphome);
 
     /// <summary>Address to connect to: reported by the node, or taken from an rpa:/mac: id (older firmware).</summary>
     private static (string Hex, bool Random)? PairAddress(NearbyDto n)
@@ -218,11 +224,12 @@ public sealed class DeviceSetupService(
         }
 
         var nodeId = request.NodeId
-            ?? (method == SetupMethods.Pair ? PairingNode(nearby) : null)
+            ?? (method == SetupMethods.Pair ? PairingNode(nearby) : EnrollingNode(nearby))
             ?? candidate.NodeId
             ?? throw new SetupException("Kein Knoten empfängt das Gerät.");
         var node = runtime.Get(nodeId);
         if (!node.Online) throw new SetupException("Der Knoten ist offline.");
+        if (node.IsEsphome) throw new SetupException("ESPHome-Geräte messen nur und können nicht koppeln. Wähle einen Knoten mit BLE-Loc-Firmware.");
         setup.NodeId = nodeId;
         setup.NodeName = names.TryGetValue(nodeId, out var nodeName) && !string.IsNullOrEmpty(nodeName) ? nodeName : nodeId;
         // Bonding happens later; take only results from after this point. Both times come from this

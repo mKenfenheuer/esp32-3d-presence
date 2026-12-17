@@ -8,7 +8,8 @@ The design and its reasoning are in [Design-Dokument BLE-Raumortung auf Basis vo
 
 | Folder | Content | Technology |
 | --- | --- | --- |
-| [firmware/](firmware/) | node firmware for M5Stack NanoC6 and Atom S3 Lite, Seeed XIAO ESP32S3, Waveshare ESP32-C6-LCD-1.47, ESP32-C3 and Olimex ESP32-POE | PlatformIO, ESP-IDF 5.5, NimBLE, nanopb |
+| [firmware/](firmware/) | node firmware for M5Stack NanoC6 and Atom S3 Lite, Seeed XIAO ESP32S3, Waveshare ESP32-S3-Zero and ESP32-C6-LCD-1.47, ESP32-C3 and Olimex ESP32-POE | PlatformIO, ESP-IDF 5.5, NimBLE, nanopb |
+| [esphome/](esphome/) | ESPHome component `bleloc`: an existing ESPHome device reports to BLE-Loc as a node | ESPHome 2026.12, `esp32_ble_tracker` |
 | [server/](server/) | server with localisation engine, web UI, REST/WebSocket API, simulator | .NET 10, ASP.NET Core MVC, Tailwind CSS, SignalR, EF Core with SQLite |
 | [ha-app/](ha-app/) | Home Assistant app (formerly add-on) that runs the server | Supervisor app on top of the server image |
 | [custom_components/bleloc/](custom_components/bleloc/) | Home Assistant integration with device trackers, room and floor sensors, occupancy | Python, `local_push` over WebSocket |
@@ -43,7 +44,7 @@ dotnet run --launch-profile demo
 
 1. **Server:** either install the Home Assistant app (next section) or run the container with `docker compose up -d`. For mDNS discovery of the server by the nodes, run the container with `network_mode: host`; otherwise enter the server address on the web page of each node.
 2. **Floor plan:** in the web UI under *Grundriss*, create the floors, upload a plan image, set the scale and draw rooms, walls and the stairs zone. All floors share one coordinate system.
-3. **Nodes:** flash the firmware ([firmware/README.md](firmware/README.md)). With Home Assistant, the node appears as a discovered device; Home Assistant sends it Wi-Fi settings and key (next section). Without Home Assistant, add each node under *Knoten*, join the node's setup hotspot `BLE-Loc-XXXXXX` and enter WLAN data, the shown node key and an admin password on its web page. Then place the node in the floor plan.
+3. **Nodes:** flash the firmware ([firmware/README.md](firmware/README.md)). With Home Assistant, the node appears as a discovered device; Home Assistant sends it Wi-Fi settings and key (next section). Without Home Assistant, add each node under *Knoten*, join the node's setup hotspot `BLE-Loc-XXXXXX` and enter WLAN data, the shown node key and an admin password on its web page. Then place the node in the floor plan. An ESP32 that already runs ESPHome can join as a node with the [ESPHome component](esphome/README.md).
 4. **Devices:** under *Geräte*, add phones by enrollment at a node or by IRK, tags by address and Find My tags by teaching them at a node.
 5. **Calibration:** run the node calibration, measure the reference RSSI of each device at 1 m and record a radio map per room under *Kalibrierung*.
 

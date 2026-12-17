@@ -20,6 +20,11 @@ public sealed class NodeStatus(string id)
     public string? ActionStatus { get; set; }
     public DateTime? ActionStatusAt { get; set; }
     public string? Board { get; set; }
+    /// <summary>
+    /// ESPHome device with the bleloc component: it only scans. Pairing, tracker sounds and
+    /// firmware updates stay with nodes that run the BLE-Loc firmware.
+    /// </summary>
+    public bool IsEsphome => Board?.StartsWith("esphome", StringComparison.OrdinalIgnoreCase) == true;
     public string? Chip { get; set; }
     public int? WifiRssi { get; set; }
     public uint FreeHeap { get; set; }
