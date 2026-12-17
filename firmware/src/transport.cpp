@@ -44,6 +44,7 @@ struct EnrolledEvent {
   bool has_irk;
   uint8_t irk[16];
   uint8_t address[6];
+  char error[48];  // pairing as central failed; irk and address are empty
 };
 
 // A node -> server frame that waits for an acknowledgement.
@@ -452,7 +453,7 @@ void Link::handle_command(const bleloc::FrameHeader& h, const uint8_t* payload, 
         return;
       }
       const esp_err_t err = enroll::pair(cmd.pair_address.bytes, static_cast<uint8_t>(cmd.pair_address_type),
-                                         cmd.enroll_timeout_s, notify_enrolled);
+                                         cmd.enroll_timeout_s, notify_enrolled, notify_pair_failed);
       send_ack(h.seq,
                err == ESP_OK                  ? bleloc_v1_Ack_Result_OK
                : err == ESP_ERR_INVALID_STATE ? bleloc_v1_Ack_Result_BUSY
@@ -558,8 +559,9 @@ void Link::run() {
       bleloc_v1_Enrolled msg = bleloc_v1_Enrolled_init_zero;
       msg.irk.size = ev.has_irk ? 16 : 0;  // empty: the peer bonded with its fixed address only
       if (ev.has_irk) std::memcpy(msg.irk.bytes, ev.irk, 16);
-      msg.address.size = 6;
+      msg.address.size = ev.error[0] ? 0 : 6;
       std::memcpy(msg.address.bytes, ev.address, 6);
+      copy_str(msg.error, sizeof(msg.error), ev.error);
       uint8_t buf[bleloc_v1_Enrolled_size];
       pb_ostream_t s = pb_ostream_from_buffer(buf, sizeof(buf));
       if (pb_encode(&s, bleloc_v1_Enrolled_fields, &msg)) start_pending(enrolled_, FrameType::Enrolled, buf, s.bytes_written);
@@ -616,6 +618,13 @@ void notify_enrolled(const uint8_t irk[16], const uint8_t address[6]) {
   ev.has_irk = irk != nullptr;
   if (irk) std::memcpy(ev.irk, irk, 16);
   std::memcpy(ev.address, address, 6);
+  xQueueSend(s_link->events(), &ev, 0);
+}
+
+void notify_pair_failed(const char* error) {
+  if (!s_link) return;
+  EnrolledEvent ev = {};
+  copy_str(ev.error, sizeof(ev.error), error);
   xQueueSend(s_link->events(), &ev, 0);
 }
 

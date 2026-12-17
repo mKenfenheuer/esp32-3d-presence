@@ -18,6 +18,7 @@ bleloc.v1.Hello.ip                       max_size:4
 bleloc.v1.Enrolled.irk                   max_size:16
 bleloc.v1.Enrolled.address               max_size:6
 bleloc.v1.Enrolled.name                  max_size:32
+bleloc.v1.Enrolled.error                 max_size:48
 
 bleloc.v1.KnownIrk.id                    max_size:16
 bleloc.v1.KnownIrk.irk                   max_size:16

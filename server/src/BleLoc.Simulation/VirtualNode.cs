@@ -54,6 +54,9 @@ public sealed class VirtualNode : IAsyncDisposable
     public int Reboots { get; private set; }
     /// <summary>IRK the node reports when the server starts an enrollment.</summary>
     public (byte[] Irk, string Name)? EnrollmentResult { get; set; }
+
+    /// <summary>When set, a PAIR command fails with this reason (Enrolled.error), e.g. "connect 13".</summary>
+    public string? PairError { get; set; }
     public List<Command> Commands { get; } = [];
 
     public void Start()
@@ -277,7 +280,11 @@ public sealed class VirtualNode : IAsyncDisposable
                             break;
                         }
                         SendAck(frame.Sequence, Ack.Types.Result.Ok);
-                        if (EnrollmentResult is { } pr)
+                        if (PairError is { } pairError)
+                        {
+                            _ = Task.Delay(300).ContinueWith(_ => SendReliable(FrameType.Enrolled, new Enrolled { Error = pairError }.ToByteArray()));
+                        }
+                        else if (EnrollmentResult is { } pr)
                         {
                             var addr = cmd.PairAddress;
                             _ = Task.Delay(500).ContinueWith(_ =>

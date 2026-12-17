@@ -173,7 +173,7 @@ public sealed class DevicesController(
     public IActionResult EnrollResult(DateTime since)
     {
         var s = since.ToUniversalTime();
-        var r = enrollment.Recent.FirstOrDefault(e => e.ReceivedAt >= s.AddSeconds(-1));
+        var r = enrollment.Recent.FirstOrDefault(e => !e.Failed && e.ReceivedAt >= s.AddSeconds(-1));
         return r is null ? Json(null) : Json(new { irk = r.IrkHex, name = r.Name, nodeId = r.NodeId });
     }
 

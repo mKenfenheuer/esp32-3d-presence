@@ -73,6 +73,7 @@ message Enrolled {
   bytes irk = 1;             // 16 bytes, MSB first (Bluetooth Core spec order); empty if the peer has a fixed address and no IRK
   bytes address = 2;         // identity address of the bonded peer, 6 bytes MSB first
   string name = 3;           // device name if the peer exposed one
+  string error = 4;          // set when a pairing as central failed: "connect 13", "rejected 1288", "disconnected 0x13"; irk is then empty
 }
 
 // ---------------------------------------------------------------- server -> node

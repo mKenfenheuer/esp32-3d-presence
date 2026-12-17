@@ -2,6 +2,7 @@
 #include "enroll.h"
 
 #include <atomic>
+#include <cstdio>
 #include <cstring>
 
 #include "ble_scanner.h"
@@ -29,6 +30,7 @@ constexpr size_t kMaxAdvName = 18;
 std::atomic<bool> s_active{false};
 bool s_central = false;  // pairing started by the node (PAIR command) instead of the phone
 Callback s_callback = nullptr;
+FailCallback s_fail = nullptr;
 uint16_t s_conn = BLE_HS_CONN_HANDLE_NONE;
 bool s_done = false;
 ble_addr_t s_peer = {};
@@ -215,6 +217,17 @@ int start_advertising() {
   return ble_gap_adv_start(ble::own_addr_type(), nullptr, BLE_HS_FOREVER, &ap, gap_event, nullptr);
 }
 
+/// Reports why a pairing as central ended without a key (once).
+void report_failure(const char* fmt, int code) {
+  if (!s_central || s_done || !s_fail) return;
+  char text[48];
+  snprintf(text, sizeof(text), fmt, code);
+  ESP_LOGW(TAG, "pairing failed: %s", text);
+  FailCallback cb = s_fail;
+  s_fail = nullptr;
+  cb(text);
+}
+
 void finish(void*) {
   if (s_conn != BLE_HS_CONN_HANDLE_NONE) ble_gap_terminate(s_conn, BLE_ERR_REM_USER_CONN_TERM);
   stop();
@@ -262,6 +275,7 @@ int gap_event(ble_gap_event* ev, void*) {
         const int rc = ble_gap_security_initiate(s_conn);
         if (rc != 0) ESP_LOGW(TAG, "security request failed: %d", rc);
       } else if (s_central) {
+        report_failure("connect %d", ev->connect.status);
         stop();
       } else if (s_active) {
         start_advertising();
@@ -272,6 +286,7 @@ int gap_event(ble_gap_event* ev, void*) {
       s_conn = BLE_HS_CONN_HANDLE_NONE;
       if (s_done) ble_store_util_delete_peer(&s_peer);
       if (s_central) {
+        report_failure("disconnected 0x%x", ev->disconnect.reason);
         stop();
       } else if (!s_done && s_active) {
         start_advertising();
@@ -282,6 +297,7 @@ int gap_event(ble_gap_event* ev, void*) {
       if (ev->enc_change.status == 0) {
         on_encrypted(ev->enc_change.conn_handle);
       } else if (s_central && s_conn != BLE_HS_CONN_HANDLE_NONE) {
+        report_failure("rejected %d", ev->enc_change.status);
         ble_gap_terminate(s_conn, BLE_ERR_REM_USER_CONN_TERM);  // declined on the device
       }
       return 0;
@@ -300,6 +316,7 @@ int gap_event(ble_gap_event* ev, void*) {
 
 void on_timeout(void*) {
   ESP_LOGI(TAG, "enrollment timed out");
+  report_failure("timeout %d", 0);
   stop();
 }
 
@@ -328,10 +345,11 @@ void init() {
   esp_timer_create(&args, &s_finish_timer);
 }
 
-esp_err_t pair(const uint8_t address[6], uint8_t address_type, uint32_t timeout_s, Callback cb) {
+esp_err_t pair(const uint8_t address[6], uint8_t address_type, uint32_t timeout_s, Callback cb, FailCallback fail) {
   if (!ble::synced()) return ESP_ERR_INVALID_STATE;
   if (s_active) stop();
   s_callback = cb;
+  s_fail = fail;
   s_done = false;
   s_central = true;
   s_active = true;

@@ -166,7 +166,7 @@ export async function initDeviceSetup(root: HTMLElement): Promise<void> {
     phoneBtn.textContent = otherMethod === "pair" ? "Knoten sendet Kopplungsanfrage" : "Gerät koppelt selbst";
     if (both) {
       goBtn.textContent = c.method === "pair" ? "Knoten sendet Kopplungsanfrage" : "Gerät koppelt selbst";
-      hint.textContent = "Das Gerät wechselt seine Adresse, daher braucht BLE-Loc seinen Schlüssel (IRK). Handys koppeln meist selbst: Einstellungen → Bluetooth öffnen und „BLE-Loc“ antippen. Uhren wie die Pebble können keine Kopplung starten: wähle „Knoten sendet Kopplungsanfrage“ und bestätige die Anfrage auf der Uhr.";
+      hint.textContent = "Das Gerät wechselt seine Adresse, daher braucht BLE-Loc seinen Schlüssel (IRK). Handys koppeln meist selbst: Einstellungen → Bluetooth öffnen und „BLE-Loc“ antippen. Uhren wie die Pebble können keine Kopplung starten: öffne auf der Uhr Einstellungen → Bluetooth, lass die Seite offen, wähle „Knoten sendet Kopplungsanfrage“ und bestätige die Anfrage auf der Uhr.";
     } else if (c.method === "add") {
       goBtn.textContent = "Hinzufügen";
       hint.textContent = "Das Gerät sendet eine feste Kennung. BLE-Loc kann es direkt verfolgen.";

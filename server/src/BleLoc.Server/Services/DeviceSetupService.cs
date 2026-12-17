@@ -261,7 +261,11 @@ public sealed class DeviceSetupService(
         if (!_setups.TryGetValue(id, out var setup)) return null;
         if (setup.State != "waiting") return Status(setup);
         var result = enrollment.Recent.FirstOrDefault(e => e.NodeId == setup.NodeId && e.ReceivedAt >= setup.Since);
-        if (result is not null)
+        if (result is { Failed: true })
+        {
+            setup.Fail(PairFailure(result.Error!, setup.NodeName));
+        }
+        else if (result is not null)
         {
             try
             {
@@ -290,6 +294,21 @@ public sealed class DeviceSetupService(
                 : "Das Gerät hat sich nicht mit dem Knoten gekoppelt.");
         }
         return Status(setup);
+    }
+
+    /// <summary>User-facing text for the reason a node reports with a failed pairing as central.</summary>
+    internal static string PairFailure(string error, string? nodeName)
+    {
+        var node = string.IsNullOrEmpty(nodeName) ? "Der Knoten" : $"Der Knoten {nodeName}";
+        var parts = error.Split(' ', 2);
+        return parts[0] switch
+        {
+            // BLE_HS_ETIMEOUT (13): nobody answered the connection request.
+            "connect" or "timeout" => $"{node} erreicht das Gerät nicht: Es nimmt gerade keine Verbindung an. Uhren wie die Pebble lassen fremde Geräte nur im Kopplungsmodus zu. Öffne auf der Uhr Einstellungen → Bluetooth, lass die Seite offen und starte das Koppeln erneut. Alternativ das Gerät näher an einen Knoten bringen.",
+            "rejected" => $"Das Gerät hat das Koppeln abgelehnt ({error}). Bestätige die Anfrage auf dem Gerät oder koppel über seine Bluetooth-Einstellungen.",
+            "disconnected" => $"Das Gerät hat die Verbindung vor dem Koppeln getrennt ({error}). Öffne auf dem Gerät die Bluetooth-Einstellungen und versuche es erneut.",
+            _ => $"{node} konnte nicht koppeln ({error}).",
+        };
     }
 
     /// <summary>Stops a running setup (dialog closed).</summary>

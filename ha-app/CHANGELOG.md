@@ -1,5 +1,9 @@
 # Changelog
 
+## 0.3.3
+
+- *Knoten sendet Kopplungsanfrage* reports at once why a pairing failed instead of after 90 seconds. If the device accepts no connection, the message says so and explains the fix: a Pebble only accepts other devices while Settings → Bluetooth is open on the watch. A rejected pairing and an early disconnect get their own messages. Needs node firmware 0.3.3; older nodes still end after the timeout.
+
 ## 0.3.2
 
 - The app's own web UI looks like Home Assistant, like the BLE-Loc page of the integration: Home Assistant colours in light and dark mode, an app header with tabs (a menu like the Home Assistant sidebar on narrow screens), cards, pill buttons, outlined chips and the map colours of the BLE-Loc page. Tables turn into lists on phones, so pages only scroll vertically.

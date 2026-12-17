@@ -137,6 +137,28 @@ public class DeviceSetupTests(ServerFixture server) : IClassFixture<ServerFixtur
     }
 
     [Fact]
+    public async Task Unreachable_watch_reports_the_reason_at_once()
+    {
+        var node = server.Simulation.Host!.Nodes[NodeId];
+        await ServerFixture.WaitUntil(() => node.Connected, TimeSpan.FromSeconds(15), "node config");
+        node.PairError = "connect 13";
+        try
+        {
+            Advertise("rpa:4c0011229999", null, random: true, connectable: true, company: 0, name: "Pebble Time LE 1234");
+            await Candidate("rpa:4c0011229999");
+            var post = await server.Http.PostAsync("/api/v1/setup", Body("{\"candidate_id\":\"rpa:4c0011229999\",\"method\":\"pair\"}"));
+            var started = JsonDocument.Parse(await post.Content.ReadAsStringAsync()).RootElement;
+            var status = await WaitDone(started.GetProperty("id").GetString()!);
+            Assert.Equal("failed", status.GetProperty("state").GetString());
+            Assert.Contains("Einstellungen → Bluetooth", status.GetProperty("error").GetString());
+        }
+        finally
+        {
+            node.PairError = null;
+        }
+    }
+
+    [Fact]
     public async Task Fixed_address_is_added_at_once()
     {
         Advertise("mac:c0ffee000001", [0xc0, 0xff, 0xee, 0x00, 0x00, 0x01], random: false, connectable: false, company: 0x0499, name: null);

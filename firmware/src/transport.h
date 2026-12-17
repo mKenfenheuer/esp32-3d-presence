@@ -29,5 +29,7 @@ Status status();
 
 // Thread-safe: reports an enrolled IRK to the server (ENROLLED frame).
 void notify_enrolled(const uint8_t irk[16], const uint8_t address[6]);
+/// Reports a failed pairing as central to the server (Enrolled.error).
+void notify_pair_failed(const char* error);
 
 }  // namespace transport
