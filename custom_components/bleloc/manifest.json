@@ -28,7 +28,7 @@
   "requirements": [
     "py-improv-ble-client>=2.0.1"
   ],
-  "version": "0.7.2",
+  "version": "0.7.3",
   "zeroconf": [
     "_bleloc._tcp.local.",
     {

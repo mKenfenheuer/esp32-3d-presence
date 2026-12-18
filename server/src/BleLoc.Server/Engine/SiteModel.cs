@@ -14,8 +14,17 @@ public sealed record EngineSettings
     public double CarryHeight { get; init; } = 1.0;
     public double MaxSpeed { get; init; } = 1.5;
     public int ParticleCount { get; init; } = 600;
-    public double RoomSwitchShare { get; init; } = 0.6;
-    public double RoomSwitchHoldSeconds { get; init; } = 0.5;
+    public double RoomSwitchShare { get; init; } = DefaultRoomSwitchShare;
+    public const double DefaultRoomSwitchShare = 0.7;
+    /// <summary>Default before 0.7.3; stored settings that still carry it move to the new default.</summary>
+    public const double LegacyRoomSwitchShare = 0.6;
+    public double RoomSwitchHoldSeconds { get; init; } = DefaultRoomSwitchHoldSeconds;
+    public const double DefaultRoomSwitchHoldSeconds = 4;
+    /// <summary>Default before 0.7.3; stored settings that still carry it move to the new default.</summary>
+    public const double LegacyRoomSwitchHoldSeconds = 0.5;
+    /// <summary>A room this clearly ahead switches after ClearRoomSwitchHoldSeconds instead of the full hold time.</summary>
+    public double RoomSwitchClearShare { get; init; } = 0.85;
+    public const double ClearRoomSwitchHoldSeconds = 0.5;
     public double AwayTimeoutSeconds { get; init; } = 120;
     public double MeasurementMaxAgeSeconds { get; init; } = 6;
     public double ModelSigmaDb { get; init; } = 5;

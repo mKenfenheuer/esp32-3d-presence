@@ -134,6 +134,45 @@ public class TrackerTests(ServerFixture server) : IClassFixture<ServerFixture>
     }
 
     [Fact]
+    public async Task Address_change_without_a_pause_is_joined_once_the_old_address_is_silent()
+    {
+        // Apple devices start the new address while the old one still trickles in.
+        Advertise("tile:7a0000000001", Hex.Parse("7a0000000001"), TagNetwork.Tile, separated: false, info: 0, secondsAgo: 12);
+        await Tracker("tile:7a0000000001");
+        Advertise("tile:7a0000000002", Hex.Parse("7a0000000002"), TagNetwork.Tile, separated: false, info: 0, secondsAgo: 11);
+        var young = await Tracker("tile:7a0000000002");
+        Assert.Equal("tile:7a0000000002", young.GetProperty("id").GetString());
+
+        Advertise("tile:7a0000000002", Hex.Parse("7a0000000002"), TagNetwork.Tile, separated: false, info: 0);
+        await ServerFixture.WaitUntil(() =>
+        {
+            var t = Tracker("tile:7a0000000002").Result;
+            return t.GetProperty("id").GetString() == "tile:7a0000000001";
+        }, TimeSpan.FromSeconds(10), "late handover");
+        var joined = await Tracker("tile:7a0000000001");
+        Assert.Equal("tile:7a0000000002", joined.GetProperty("current_id").GetString());
+        Assert.Equal(1, joined.GetProperty("address_changes").GetInt32());
+        var list = JsonDocument.Parse(await server.Http.GetStringAsync("/api/v1/trackers")).RootElement;
+        Assert.Single(list.EnumerateArray(), t => t.GetProperty("id").GetString()!.StartsWith("tile:7a00", StringComparison.Ordinal));
+    }
+
+    [Fact]
+    public async Task Two_new_addresses_after_one_fell_silent_stay_apart()
+    {
+        Advertise("smarttag:7b0000000001", Hex.Parse("7b0000000001"), TagNetwork.Samsung, separated: false, info: 0, secondsAgo: 12);
+        await Tracker("smarttag:7b0000000001");
+        Advertise("smarttag:7b0000000002", Hex.Parse("7b0000000002"), TagNetwork.Samsung, separated: false, info: 0, secondsAgo: 11);
+        Advertise("smarttag:7b0000000003", Hex.Parse("7b0000000003"), TagNetwork.Samsung, separated: false, info: 0, secondsAgo: 11);
+        await Tracker("smarttag:7b0000000003");
+        Advertise("smarttag:7b0000000002", Hex.Parse("7b0000000002"), TagNetwork.Samsung, separated: false, info: 0);
+        Advertise("smarttag:7b0000000003", Hex.Parse("7b0000000003"), TagNetwork.Samsung, separated: false, info: 0);
+        await Task.Delay(1500);
+        Assert.Equal("smarttag:7b0000000002", (await Tracker("smarttag:7b0000000002")).GetProperty("id").GetString());
+        Assert.Equal("smarttag:7b0000000003", (await Tracker("smarttag:7b0000000003")).GetProperty("id").GetString());
+        Assert.Equal(0, (await Tracker("smarttag:7b0000000001")).GetProperty("address_changes").GetInt32());
+    }
+
+    [Fact]
     public void Simulator_decodes_trackers_like_the_firmware()
     {
         var irks = new List<(string, byte[])>();

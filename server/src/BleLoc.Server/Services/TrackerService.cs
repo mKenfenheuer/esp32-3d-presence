@@ -55,6 +55,12 @@ public sealed class TrackerService(EngineClock clock, NodeRuntime runtime, IServ
     private const double HandoverMinGapSeconds = 3;
     private const double HandoverMaxGapSeconds = 10 * 60;
     private const double HandoverMaxDeltaDb = 12;
+    /// <summary>
+    /// Apple devices switch address without a pause, so the old address can still arrive just
+    /// after the new one. Such a pair is joined once the old address stayed silent this long.
+    /// </summary>
+    private const double LateHandoverSettleSeconds = 10;
+    private const double LateHandoverOverlapSeconds = 3;
     private const int MaxTrackers = 500;
 
     private readonly object _lock = new();
@@ -87,6 +93,11 @@ public sealed class TrackerService(EngineClock clock, NodeRuntime runtime, IServ
                 entry.Ids.Add(m.DeviceId);
             }
             entry.Add(m, network, separated);
+            if (!entry.LateHandoverChecked && m.Time - entry.FirstSeen >= LateHandoverSettleSeconds)
+            {
+                entry.LateHandoverChecked = true;
+                if (LateHandover(entry, m.Time) is { } older) entry = older;
+            }
             if (site.DevicesByIdentifier.TryGetValue(m.DeviceId, out var device)) entry.Device = device;
         }
     }
@@ -128,6 +139,36 @@ public sealed class TrackerService(EngineClock clock, NodeRuntime runtime, IServ
         if (fits.Count != 1) return null;
         fits[0].AddressChanges++;
         return fits[0];
+    }
+
+    /// <summary>
+    /// Joins a young entry to the one tracker whose address fell silent within a few seconds of
+    /// the young one's first advertisement, at a node that heard both at a similar level.
+    /// A tracker that is still advertising never qualifies, so two trackers side by side stay apart.
+    /// </summary>
+    private Entry? LateHandover(Entry young, double now)
+    {
+        if (young.Ids.Count != 1 || young.AddressChanges > 0) return null;
+        var fits = _entries.Where(e =>
+                !ReferenceEquals(e, young)
+                && e.Network == young.Network && e.Type == young.Type && e.Separated == young.Separated
+                && e.LastSeen - young.FirstSeen is >= -HandoverMaxGapSeconds and <= LateHandoverOverlapSeconds
+                && now - e.LastSeen >= LateHandoverSettleSeconds
+                && e.RssiByNode.Any(kv => young.RssiByNode.TryGetValue(kv.Key, out var rssi) && Math.Abs(rssi - kv.Value) <= HandoverMaxDeltaDb))
+            .Take(2)
+            .ToList();
+        if (fits.Count != 1) return null;
+        var older = fits[0];
+        // Two new addresses around the time one fell silent: either could be the successor.
+        var successors = _entries.Count(e =>
+            !ReferenceEquals(e, older) && e.Ids.Count == 1
+            && e.Network == older.Network && e.Type == older.Type
+            && e.FirstSeen - older.LastSeen is >= -LateHandoverOverlapSeconds and <= HandoverMaxGapSeconds);
+        if (successors != 1) return null;
+        _entries.Remove(young);
+        older.Absorb(young);
+        foreach (var id in young.Ids) _byId[id] = older;
+        return older;
     }
 
     private void Remove(Entry entry)
@@ -297,6 +338,36 @@ public sealed class TrackerService(EngineClock clock, NodeRuntime runtime, IServ
         public Dictionary<string, double> SeenByNode { get; } = [];
         public string? SoundNode { get; set; }
         public DateTime? SoundRequested { get; set; }
+        public bool LateHandoverChecked { get; set; }
+
+        /// <summary>Takes over a newer entry of the same tracker that started with a new address.</summary>
+        public void Absorb(Entry newer)
+        {
+            foreach (var id in newer.Ids) Ids.Add(id);
+            AddressChanges++;
+            if (newer.LastSeen >= LastSeen)
+            {
+                if (newer.FirstSeen - LastSeen > VisitGapSeconds) VisitStart = newer.FirstSeen;
+                LastSeen = newer.LastSeen;
+                CurrentId = newer.CurrentId;
+                Network = newer.Network;
+                Type = newer.Type;
+                Separated = newer.Separated;
+                if (newer.Address is not null)
+                {
+                    Address = newer.Address;
+                    AddressRandom = newer.AddressRandom;
+                }
+            }
+            foreach (var (node, seen) in newer.SeenByNode)
+                if (!SeenByNode.TryGetValue(node, out var mine) || seen >= mine)
+                {
+                    SeenByNode[node] = seen;
+                    RssiByNode[node] = newer.RssiByNode[node];
+                }
+            Device ??= newer.Device;
+            if (newer.SoundRequested is not null) { SoundNode = newer.SoundNode; SoundRequested = newer.SoundRequested; }
+        }
 
         public void Add(MeasurementEvent m, TagNetwork network, bool separated)
         {

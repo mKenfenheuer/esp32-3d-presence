@@ -3,7 +3,8 @@ namespace BleLoc.Server.Engine;
 
 /// <summary>
 /// Room assignment with hysteresis: a new room needs more than RoomSwitchShare of the
-/// particle mass for at least RoomSwitchHoldSeconds. -1 means "outside every room".
+/// particle mass for at least RoomSwitchHoldSeconds, or RoomSwitchClearShare for half a
+/// second. -1 means "outside every room".
 /// </summary>
 public sealed class RoomTracker
 {
@@ -52,7 +53,12 @@ public sealed class RoomTracker
             return false;
         }
 
-        if (now - _candidateSince < settings.RoomSwitchHoldSeconds) return false;
+        // Walking through a door gives the new room a clear majority quickly; a cloud split
+        // between two rooms (a device near the wall) must hold its lead for the full time.
+        var hold = topShare >= settings.RoomSwitchClearShare
+            ? Math.Min(settings.RoomSwitchHoldSeconds, EngineSettings.ClearRoomSwitchHoldSeconds)
+            : settings.RoomSwitchHoldSeconds;
+        if (now - _candidateSince < hold) return false;
         Current = top;
         Confidence = topShare;
         _candidate = Unknown;

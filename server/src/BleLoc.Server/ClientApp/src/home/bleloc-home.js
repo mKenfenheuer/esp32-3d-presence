@@ -136,6 +136,11 @@ const STRINGS = {
     close: "Close",
     issue_disconnected: "Home Assistant has no connection to the BLE-Loc server.",
     issue_offline: "{count} node(s) offline",
+    issue_offline_one: "{name} is offline",
+    issue_weak_wifi: "{count} nodes have weak Wi-Fi and may drop out",
+    issue_weak_wifi_one: "{name} has weak Wi-Fi ({rssi} dBm) and may drop out",
+    weak_wifi: "Weak Wi-Fi",
+    weak_wifi_hint: "Below {limit} dBm the node loses its connection now and then, and rooms near it are located worse. A spot closer to the access point or a board with an external antenna helps.",
     issue_discovered: "{count} new node(s) found on the network",
     issue_unplaced: "{count} node(s) are not on the map yet",
     issue_updates: "Firmware update available for {count} node(s)",
@@ -331,6 +336,11 @@ const STRINGS = {
     close: "Schließen",
     issue_disconnected: "Home Assistant hat keine Verbindung zum BLE-Loc-Server.",
     issue_offline: "{count} Knoten offline",
+    issue_offline_one: "{name} ist offline",
+    issue_weak_wifi: "{count} Knoten haben schwaches WLAN und können ausfallen",
+    issue_weak_wifi_one: "{name} hat schwaches WLAN ({rssi} dBm) und kann ausfallen",
+    weak_wifi: "Schwaches WLAN",
+    weak_wifi_hint: "Unter {limit} dBm verliert der Knoten zeitweise die Verbindung, und die Räume in seiner Nähe werden schlechter erkannt. Ein Platz näher am Access Point oder eine Platine mit externer Antenne hilft.",
     issue_discovered: "{count} neue(r) Knoten im Netzwerk gefunden",
     issue_unplaced: "{count} Knoten sind noch nicht auf der Karte",
     issue_updates: "Firmware-Update für {count} Knoten verfügbar",
@@ -422,6 +432,9 @@ const SETUP_ICONS = { private: I.mdiCellphone, findmy: I.mdiTagSearch, ibeacon: 
 
 const ESC = { "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" };
 // ESPHome devices with the bleloc component report board "esphome" and the ESPHome version.
+/** Below this Wi-Fi level nodes drop out now and then (the bedroom node at −94 dBm did). */
+const WEAK_WIFI_DBM = -85;
+const weakWifi = (n) => !!n?.online && n.wifi_rssi != null && n.wifi_rssi < WEAK_WIFI_DBM;
 const isEsphome = (n) => String(n?.board ?? "").toLowerCase().startsWith("esphome");
 const fwText = (n) => (n?.firmware ? (isEsphome(n) ? `ESPHome ${n.firmware}` : n.firmware) : "");
 const esc = (value) => String(value ?? "").replace(/[&<>"']/g, (c) => ESC[c]);
@@ -1064,7 +1077,7 @@ class BleLocPanel extends HTMLElement {
         countClass: n.update_available ? "update" : "",
         ring: "var(--bl-node-color)",
         path: I.mdiAccessPoint,
-        status: n.online ? "var(--bl-good-color)" : "var(--bl-poor-color)",
+        status: !n.online ? "var(--bl-poor-color)" : weakWifi(n) ? "var(--bl-fair-color)" : "var(--bl-good-color)",
         dashed: !n.online,
         draggable: admin && this._edit,
       });
@@ -1243,7 +1256,13 @@ class BleLocPanel extends HTMLElement {
     if (this._data.connected === false) issues.push({ key: "disconnected", severity: "error", text: t("issue_disconnected") });
     const offline = nodes.filter((n) => !n.online);
     if (offline.length) {
-      issues.push({ key: `offline:${offline.length}`, severity: "warning", text: t("issue_offline", { count: offline.length }), action: "show-offline", label: t("issue_show") });
+      const text = offline.length === 1 ? t("issue_offline_one", { name: offline[0].name }) : t("issue_offline", { count: offline.length });
+      issues.push({ key: `offline:${offline.map((n) => n.id).join(",")}`, severity: "warning", text, action: "show-offline", label: t("issue_show") });
+    }
+    const weak = nodes.filter(weakWifi);
+    if (weak.length) {
+      const text = weak.length === 1 ? t("issue_weak_wifi_one", { name: weak[0].name, rssi: weak[0].wifi_rssi }) : t("issue_weak_wifi", { count: weak.length });
+      issues.push({ key: `weak:${weak.map((n) => n.id).join(",")}`, severity: "warning", text, action: "show-weak", label: t("issue_show") });
     }
     const discovered = this._discovered();
     if (discovered.length && this._isAdmin) {
@@ -1588,7 +1607,7 @@ class BleLocPanel extends HTMLElement {
         ${selected ? `<circle class="selection" cx="${cx}" cy="${cy}" r="26"></circle>` : ""}
         <circle class="disc" cx="${cx}" cy="${cy}" r="20" stroke="var(--bl-node-color)"></circle>
         <path class="icon" d="${I.mdiAccessPoint}" transform="translate(${cx - 12},${cy - 12})" fill="var(--primary-text-color)"></path>
-        <circle class="status" cx="${cx + 15}" cy="${cy - 15}" r="5" fill="${n.online ? "var(--bl-good-color)" : "var(--bl-poor-color)"}"></circle>
+        <circle class="status" cx="${cx + 15}" cy="${cy - 15}" r="5" fill="${!n.online ? "var(--bl-poor-color)" : weakWifi(n) ? "var(--bl-fair-color)" : "var(--bl-good-color)"}"></circle>
         ${n.update_available ? `<g class="badge" transform="translate(${cx - 15},${cy + 15})"><circle r="7"></circle><path d="${I.mdiUpdate}" transform="translate(-5,-5) scale(.4167)"></path></g>` : ""}
         <text class="label" x="${cx}" y="${cy + 34}">${esc(n.name)}</text>
         ${room ? `<text class="sublabel" x="${cx}" y="${cy + 47}">${esc(room)}</text>` : ""}
@@ -1699,6 +1718,7 @@ class BleLocPanel extends HTMLElement {
     const chips = [
       this._chip(n.online ? t("online") : t("offline"), n.online ? "var(--bl-good-color)" : "var(--bl-poor-color)"),
       n.firmware ? this._chip(isEsphome(n) ? fwText(n) : `${t("f_firmware")} ${n.firmware}`) : "",
+      weakWifi(n) ? this._chip(t("weak_wifi"), "var(--bl-fair-color)") : "",
       n.update_available ? this._chip(`↑ ${n.firmware_latest}`, "var(--bl-fair-color)") : "",
       n.ota_status?.startsWith("downloading") ? this._chip(t("ota_running", { pct: n.ota_status.match(/\d+/)?.[0] ?? "…" }), "var(--primary-color)") : "",
       !n.floor_id ? this._chip(t("unplaced")) : "",
@@ -1741,6 +1761,7 @@ class BleLocPanel extends HTMLElement {
         </div>
         ${n.ota_status && !n.ota_status.startsWith("downloading") ? `<div class="message error">${t("ota_failed", { reason: n.ota_status })}</div>` : ""}
         ${this._status()}
+        ${weakWifi(n) ? `<p class="hint warn">${t("weak_wifi_hint", { limit: WEAK_WIFI_DBM })}</p>` : ""}
         ${this._suggestionBlock(n)}
         ${this._table(t("general"), [
           [t("f_status"), n.online ? t("online") : t("offline")],
@@ -2348,8 +2369,9 @@ class BleLocPanel extends HTMLElement {
         this._dismissed = el.dataset.v;
         this._render("issues");
         break;
-      case "show-offline": {
-        const node = this._nodes().find((n) => !n.online);
+      case "show-offline":
+      case "show-weak": {
+        const node = this._nodes().find((n) => (action === "show-weak" ? weakWifi(n) : !n.online));
         this._sideTab = "nodes";
         if (!this._narrow) this._sidebarOpen = true;
         if (node) this._select("node", node.id, { center: true });

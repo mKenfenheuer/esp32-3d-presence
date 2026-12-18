@@ -5,7 +5,11 @@ using Microsoft.EntityFrameworkCore;
 
 namespace BleLoc.Server.Services;
 
-/// <summary>Writes room stays and 1 Hz position samples, and deletes data past the retention period.</summary>
+/// <summary>
+/// Writes room stays and position samples (at most 1 Hz while moving, every 30 s while still),
+/// and deletes data past the retention period. Samples go to the database in batches: one
+/// SQLite transaction per sample rewrote the WAL every second for every device.
+/// </summary>
 public sealed class HistoryService : BackgroundService
 {
     private readonly LiveState _live;
@@ -15,7 +19,11 @@ public sealed class HistoryService : BackgroundService
     private readonly IServiceScopeFactory _scopes;
     private readonly ILogger<HistoryService> _log;
     private readonly ConcurrentDictionary<string, (string? Room, string? Floor, DateTime From, long? RowId)> _open = new();
-    private readonly ConcurrentDictionary<string, DateTime> _lastSample = new();
+    private readonly ConcurrentDictionary<string, PositionSample> _lastSample = new();
+    private readonly ConcurrentQueue<PositionSample> _pending = new();
+    private static readonly TimeSpan FlushInterval = TimeSpan.FromSeconds(10);
+    private static readonly TimeSpan StillInterval = TimeSpan.FromSeconds(30);
+    private const double StillMetres = 0.25;
 
     public HistoryService(LiveState live, DbWorkQueue db, SettingsService settings, SiteModelProvider site, IServiceScopeFactory scopes, ILogger<HistoryService> log)
     {
@@ -54,24 +62,52 @@ public sealed class HistoryService : BackgroundService
             }
         }
 
-        if (d.Home && d.X is not null && (!_lastSample.TryGetValue(d.Id, out var last) || now - last >= TimeSpan.FromSeconds(1)))
+        if (d.Home && d.X is not null && d.Y is not null)
         {
-            _lastSample[d.Id] = now;
-            var sample = new PositionSample { DeviceId = d.Id, Time = now, FloorId = d.FloorId, X = (float)d.X!.Value, Y = (float)d.Y!.Value, Uncertainty = (float)(d.Uncertainty ?? 0) };
-            _db.Enqueue(async db => { db.PositionSamples.Add(sample); await db.SaveChangesAsync(); });
+            var sample = new PositionSample { DeviceId = d.Id, Time = now, FloorId = d.FloorId, X = (float)d.X.Value, Y = (float)d.Y.Value, Uncertainty = (float)(d.Uncertainty ?? 0) };
+            if (Worth(sample, _lastSample.TryGetValue(d.Id, out var last) ? last : null))
+            {
+                _lastSample[d.Id] = sample;
+                _pending.Enqueue(sample);
+            }
         }
+    }
+
+    /// <summary>A sample is stored once per second while the device moves, else every StillInterval.</summary>
+    internal static bool Worth(PositionSample sample, PositionSample? last)
+    {
+        if (last is null) return true;
+        var age = sample.Time - last.Time;
+        if (age < TimeSpan.FromSeconds(1)) return false;
+        if (age >= StillInterval || sample.FloorId != last.FloorId) return true;
+        var dx = sample.X - last.X;
+        var dy = sample.Y - last.Y;
+        return dx * dx + dy * dy >= StillMetres * StillMetres;
+    }
+
+    /// <summary>Writes the samples collected since the last call in one transaction.</summary>
+    public void Flush()
+    {
+        var batch = new List<PositionSample>();
+        while (_pending.TryDequeue(out var s)) batch.Add(s);
+        if (batch.Count == 0) return;
+        _db.Enqueue(async db => { db.PositionSamples.AddRange(batch); await db.SaveChangesAsync(); });
     }
 
     protected override async Task ExecuteAsync(CancellationToken stoppingToken)
     {
         var lastCleanup = DateTime.MinValue;
+        var lastExtend = DateTime.UtcNow;
         while (!stoppingToken.IsCancellationRequested)
         {
-            try { await Task.Delay(TimeSpan.FromSeconds(30), stoppingToken); }
-            catch (OperationCanceledException) { break; }
+            try { await Task.Delay(FlushInterval, stoppingToken); }
+            catch (OperationCanceledException) { Flush(); break; }
+            Flush();
 
-            // Extend open stays so the history shows the current stay with its length.
             var now = DateTime.UtcNow;
+            if (now - lastExtend < TimeSpan.FromSeconds(30)) continue;
+            lastExtend = now;
+            // Extend open stays so the history shows the current stay with its length.
             foreach (var (_, open) in _open)
                 if (open.RowId is { } id)
                     _db.Enqueue(async db => await db.RoomStays.Where(s => s.Id == id).ExecuteUpdateAsync(s => s.SetProperty(x => x.To, now)));

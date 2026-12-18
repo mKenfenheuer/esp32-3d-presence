@@ -78,9 +78,22 @@ public sealed class SettingsService(IServiceScopeFactory scopes, IOptions<BleLoc
         {
             var json = Get(EngineKey);
             if (string.IsNullOrEmpty(json)) return new EngineSettings();
-            try { return JsonSerializer.Deserialize<EngineSettings>(json) ?? new EngineSettings(); }
+            try
+            {
+                return Migrate(JsonSerializer.Deserialize<EngineSettings>(json) ?? new EngineSettings());
+            }
             catch (JsonException) { return new EngineSettings(); }
         }
+    }
+
+    /// <summary>Saving the settings page stored every value, the room switch defaults before 0.7.3 included.</summary>
+    internal static EngineSettings Migrate(EngineSettings stored)
+    {
+        if (stored.RoomSwitchHoldSeconds == EngineSettings.LegacyRoomSwitchHoldSeconds)
+            stored = stored with { RoomSwitchHoldSeconds = EngineSettings.DefaultRoomSwitchHoldSeconds };
+        if (stored.RoomSwitchShare == EngineSettings.LegacyRoomSwitchShare)
+            stored = stored with { RoomSwitchShare = EngineSettings.DefaultRoomSwitchShare };
+        return stored;
     }
 
     public Task SetEngineAsync(EngineSettings settings, CancellationToken ct = default)

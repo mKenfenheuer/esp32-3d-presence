@@ -98,6 +98,46 @@ public class AlgorithmTests
     }
 
     [Fact]
+    public void Room_tracker_holds_a_narrow_lead_longer_than_a_clear_one()
+    {
+        // Defaults since 0.7.3, chosen after a phone near the Wohnen/Waschküche wall flipped
+        // rooms ten times in seven minutes with 62–79 % for the wrong room.
+        var s = new EngineSettings();
+        var tracker = new RoomTracker();
+        PositionEstimate E(double a, double b) => new(0, 0, 0, 0, 0, [1], [a, b], 1 - a - b);
+        tracker.Update(E(0.9, 0.1), s, 0);
+
+        // 65 % for the neighbour room never switches.
+        for (var t = 1.0; t < 20; t += 0.5) Assert.False(tracker.Update(E(0.35, 0.65), s, t));
+
+        // 75 % has to hold for the full 4 s.
+        Assert.False(tracker.Update(E(0.25, 0.75), s, 20));
+        Assert.False(tracker.Update(E(0.25, 0.75), s, 23.5));
+        Assert.True(tracker.Update(E(0.25, 0.75), s, 24));
+        Assert.Equal(1, tracker.Current);
+
+        // Walking through a door: 90 % switches after half a second.
+        Assert.False(tracker.Update(E(0.9, 0.1), s, 30));
+        Assert.True(tracker.Update(E(0.9, 0.1), s, 30.5));
+        Assert.Equal(0, tracker.Current);
+    }
+
+    [Fact]
+    public void Old_default_room_switch_settings_move_to_the_new_defaults()
+    {
+        var legacy = new EngineSettings { RoomSwitchShare = 0.6, RoomSwitchHoldSeconds = 0.5, MaxSpeed = 2 };
+        var migrated = SettingsService.Migrate(legacy);
+        Assert.Equal(0.7, migrated.RoomSwitchShare);
+        Assert.Equal(4, migrated.RoomSwitchHoldSeconds);
+        Assert.Equal(2, migrated.MaxSpeed);
+
+        // Values someone chose on purpose stay.
+        var custom = SettingsService.Migrate(new EngineSettings { RoomSwitchShare = 0.65, RoomSwitchHoldSeconds = 2 });
+        Assert.Equal(0.65, custom.RoomSwitchShare);
+        Assert.Equal(2, custom.RoomSwitchHoldSeconds);
+    }
+
+    [Fact]
     public void Particle_filter_respects_walls_and_walkable_area()
     {
         var site = TestSite.Build(TestSite.TwoRooms());
@@ -140,6 +180,20 @@ public class AlgorithmTests
         Assert.InRange(n1.RxOffset - n2.RxOffset, 2, 6);
         Assert.InRange(n4.RxOffset - n2.RxOffset, -5, -1);
         Assert.All(results, r => Assert.InRange(r.Absorption, 2.0, 3.5));
+    }
+
+    [Fact]
+    public void History_keeps_one_sample_per_second_while_moving_and_one_per_half_minute_while_still()
+    {
+        var t0 = new DateTime(2026, 12, 18, 12, 0, 0, DateTimeKind.Utc);
+        PositionSample At(double seconds, float x, string floor = "eg") => new() { DeviceId = "d", Time = t0.AddSeconds(seconds), FloorId = floor, X = x, Y = 0 };
+        var last = At(0, 1);
+        Assert.True(HistoryService.Worth(last, null));
+        Assert.False(HistoryService.Worth(At(0.5, 3), last));
+        Assert.True(HistoryService.Worth(At(1, 1.5f), last));
+        Assert.False(HistoryService.Worth(At(10, 1.1f), last));
+        Assert.True(HistoryService.Worth(At(10, 1.1f, "og"), last));
+        Assert.True(HistoryService.Worth(At(30, 1), last));
     }
 
     private static double Gaussian(Random rng) => Math.Sqrt(-2 * Math.Log(1 - rng.NextDouble())) * Math.Cos(2 * Math.PI * rng.NextDouble());

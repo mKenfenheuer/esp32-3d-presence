@@ -113,7 +113,10 @@ public sealed class LiveState
         if (!site.DevicesById.TryGetValue(id, out var d)) return null;
         _estimates.TryGetValue(id, out var e);
         var room = e?.RoomId is null ? null : site.Rooms.FirstOrDefault(r => r.Id == e.RoomId);
-        var floor = e?.FloorIndex is int fi && fi < site.Floors.Count && e.Home ? site.Floors[fi] : null;
+        // The room holds back short excursions while the particle cloud's floor follows at once;
+        // a stair crossing would otherwise show an upstairs room on the ground floor.
+        var fi = room?.FloorIndex ?? e?.FloorIndex;
+        var floor = fi is int i && i >= 0 && i < site.Floors.Count && e is { Home: true } ? site.Floors[i] : null;
         var home = e?.Home ?? false;
         return new DeviceDto(
             d.Id, d.Name, d.Kind == Data.DeviceKind.Person ? "person" : "item", d.Person, d.Icon, home,

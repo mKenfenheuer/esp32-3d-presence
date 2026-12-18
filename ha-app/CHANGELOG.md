@@ -1,5 +1,15 @@
 # Changelog
 
+## 0.7.3
+
+- Rooms switch less often by mistake. A phone lying in the living room near the wall to the utility room flipped between the two rooms ten times in seven minutes, each time with 62 to 79 % of the particle mass for the wrong room. A new room now needs more than 70 % for 4 s (before: 60 % for 0.5 s); a clear lead of 85 % still switches after half a second, so walking through a door shows up at once. Settings that still carried the old defaults move to the new ones; values chosen on purpose stay. The hold time on the settings page goes up to 30 s.
+- Room and floor of a device always agree. The floor followed the position at once while the room waited for its hold time, so the history showed an upstairs room on the ground floor for a few seconds and split stays in two.
+- The history writes much less to disk. Position samples went to SQLite one transaction per device and second; on the test installation that added up to 1.7 GB of writes. Now samples are collected and written every 10 s, and a device that does not move stores one sample every 30 s instead of every second.
+- AirPods and other Apple devices that change address without a pause stay one tracker. Before, every address change every 15 minutes created a new entry: AirPods alone took 60 of the 500 places in the tracker list within a day. A new address now joins the tracker whose old address fell silent within a few seconds of it, at a node that heard both at a similar level, once the old one has stayed silent for 10 s. Two trackers side by side stay apart.
+- The live map warns about nodes with weak Wi-Fi (below −85 dBm): a hint above the map, an orange status dot, a chip and an explanation in the node's details. Nodes this weak drop out now and then, as the bedroom node at −94 dBm did. The offline hint names the node when only one is offline.
+- The Home Assistant integration looks up ESPHome devices by MAC address instead of walking the device registry as a mapping, which Home Assistant 2027.9 removes.
+- No new node firmware; the nodes stay on 0.4.1.
+
 ## 0.7.2
 
 - Devices weigh less in the position suggestion for a new node. A device without calibrated reference level was trusted like a node: one MacBook that the new node received strongly pulled the suggestion for a node in the bedroom into the hallway. Now the uncertainty of the device's reference level enters every one of its measurements, and many spots of one device count no more than the device as a whole. In a test with two such devices, the error drops from 2.5 m to 0.6 m.

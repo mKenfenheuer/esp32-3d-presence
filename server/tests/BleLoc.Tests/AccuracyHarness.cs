@@ -14,10 +14,12 @@ public sealed record AccuracyResult(
     double FloorAccuracy,
     double RoomAccuracy,
     double MedianLatency,
-    double P95Latency)
+    double P95Latency,
+    int RoomChanges = 0,
+    int TrueRoomChanges = 0)
 {
     public override string ToString() =>
-        $"n={Samples} median={MedianError:0.00} m p90={P90Error:0.00} m floor={FloorAccuracy:P1} room={(double.IsNaN(RoomAccuracy) ? "n/a" : RoomAccuracy.ToString("P1"))} latency median={MedianLatency * 1000:0} ms p95={P95Latency * 1000:0} ms";
+        $"n={Samples} median={MedianError:0.00} m p90={P90Error:0.00} m floor={FloorAccuracy:P1} room={(double.IsNaN(RoomAccuracy) ? "n/a" : RoomAccuracy.ToString("P1"))} latency median={MedianLatency * 1000:0} ms p95={P95Latency * 1000:0} ms room changes={RoomChanges} (true {TrueRoomChanges})";
 }
 
 /// <summary>
@@ -38,7 +40,9 @@ public static class AccuracyHarness
 
         var errors = new List<double>();
         var latencies = new List<double>();
-        int floorHits = 0, floorTotal = 0, roomHits = 0, roomTotal = 0;
+        int floorHits = 0, floorTotal = 0, roomHits = 0, roomTotal = 0, roomChanges = 0, trueRoomChanges = 0;
+        var lastRoom = new Dictionary<string, string?>();
+        var lastTrueRoom = new Dictionary<string, string?>();
         var nextTick = 0.0;
 
         for (var t = Tick; t <= duration; t += Tick)
@@ -73,6 +77,10 @@ public static class AccuracyHarness
                     errors.Add(Math.Sqrt(Math.Pow(truth.X - e.X.Value, 2) + Math.Pow(truth.Y - e.Y!.Value, 2)));
                 }
                 var trueRoom = RoomAt(scenario, truth);
+                if (lastRoom.TryGetValue(e.DeviceId, out var before) && before != e.RoomId) roomChanges++;
+                lastRoom[e.DeviceId] = e.RoomId;
+                if (lastTrueRoom.TryGetValue(e.DeviceId, out var trueBefore) && trueBefore != trueRoom) trueRoomChanges++;
+                lastTrueRoom[e.DeviceId] = trueRoom;
                 if (trueRoom is not null && !NearRoomBorder(scenario, truth, 0.75))
                 {
                     roomTotal++;
@@ -90,7 +98,9 @@ public static class AccuracyHarness
             floorTotal == 0 ? 0 : (double)floorHits / floorTotal,
             roomTotal == 0 ? double.NaN : (double)roomHits / roomTotal,
             CalibrationService.Percentile(latencies, 0.5),
-            CalibrationService.Percentile(latencies, 0.95));
+            CalibrationService.Percentile(latencies, 0.95),
+            roomChanges,
+            trueRoomChanges);
     }
 
     public static string? RoomAt(Scenario scenario, TruePosition p)

@@ -126,13 +126,6 @@ class BleLocHub:
         The server uses it as a hint where a node hangs that is not on the plan yet.
         """
         dev_reg = dr.async_get(self.hass)
-        by_mac: dict[str, str] = {}
-        for device in dev_reg.devices.values():
-            if device.area_id is None:
-                continue
-            for conn_type, value in device.connections:
-                if conn_type == dr.CONNECTION_NETWORK_MAC:
-                    by_mac.setdefault(dr.format_mac(value), device.area_id)
         areas: dict[str, str] = {}
         for node_id in self.objects[KIND_NODE]:
             own = dev_reg.async_get_device_by_identifier(
@@ -141,7 +134,10 @@ class BleLocHub:
             )
             area_id = own.area_id if own is not None else None
             if area_id is None:
-                area_id = by_mac.get(dr.format_mac(node_id))
+                by_mac = dev_reg.async_get_device(
+                    connections={(dr.CONNECTION_NETWORK_MAC, dr.format_mac(node_id))}
+                )
+                area_id = by_mac.area_id if by_mac is not None else None
             if area_id is not None:
                 areas[node_id] = area_id
         return areas

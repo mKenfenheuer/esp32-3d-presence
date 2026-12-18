@@ -80,7 +80,7 @@ public sealed class SettingsController(
             MaxSpeed = Math.Clamp(f.MaxSpeed, 0.2, 5),
             ParticleCount = Math.Clamp(f.ParticleCount, 100, 3000),
             RoomSwitchShare = Math.Clamp(f.RoomSwitchShare, 0.3, 0.95),
-            RoomSwitchHoldSeconds = Math.Clamp(f.RoomSwitchHoldSeconds, 0, 10),
+            RoomSwitchHoldSeconds = Math.Clamp(f.RoomSwitchHoldSeconds, 0, 30),
             AwayTimeoutSeconds = Math.Clamp(f.AwayTimeoutSeconds, 10, 3600),
             TrackerAlertMinutes = Math.Clamp(f.TrackerAlertMinutes, 0, 1440),
             BeaconUuid = uuid,
