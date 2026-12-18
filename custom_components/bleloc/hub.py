@@ -134,10 +134,12 @@ class BleLocHub:
             )
             area_id = own.area_id if own is not None else None
             if area_id is None:
-                by_mac = dev_reg.async_get_device(
-                    connections={(dr.CONNECTION_NETWORK_MAC, dr.format_mac(node_id))}
+                # An ESPHome device with the node's MAC belongs to another config entry.
+                connection = (dr.CONNECTION_NETWORK_MAC, dr.format_mac(node_id))
+                area_id = next(
+                    (d.area_id for d in dev_reg.async_get_devices(connections={connection}) if d.area_id),
+                    None,
                 )
-                area_id = by_mac.area_id if by_mac is not None else None
             if area_id is not None:
                 areas[node_id] = area_id
         return areas

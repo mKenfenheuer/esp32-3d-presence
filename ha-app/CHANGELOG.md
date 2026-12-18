@@ -1,5 +1,10 @@
 # Changelog
 
+## 0.7.4
+
+- The Home Assistant integration finds the ESPHome device of a node with `async_get_devices`. 0.7.3 used `async_get_device`, which Home Assistant 2026.12 also reports as deprecated because MAC addresses are no longer unique across integrations; it stops working in 2027.8.
+- No changes to the server or the node firmware.
+
 ## 0.7.3
 
 - Rooms switch less often by mistake. A phone lying in the living room near the wall to the utility room flipped between the two rooms ten times in seven minutes, each time with 62 to 79 % of the particle mass for the wrong room. A new room now needs more than 70 % for 4 s (before: 60 % for 0.5 s); a clear lead of 85 % still switches after half a second, so walking through a door shows up at once. Settings that still carried the old defaults move to the new ones; values chosen on purpose stay. The hold time on the settings page goes up to 30 s.
